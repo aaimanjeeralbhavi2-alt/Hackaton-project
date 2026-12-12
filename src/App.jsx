@@ -40,6 +40,7 @@ import ResponderView from './components/ResponderView';
 import DemoControlPanel from './components/DemoControlPanel';
 import QuickCallBar from './components/QuickCallBar';
 import SensorDemoPanel from './components/SensorDemoPanel';
+import LiveSiteQrCard from './components/LiveSiteQrCard';
 import { ActionButton, SpringToggle } from './components/ActionButton';
 import {
   AlertStatusProgression,
@@ -358,6 +359,8 @@ export default function App() {
           <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
             All dispatch, phone numbers, and SMS fallbacks in this app are <strong>SIMULATED</strong>. Never use for real emergencies.
           </div>
+
+          <LiveSiteQrCard />
 
           {sg.error && (
             <div role="alert" className="p-3 rounded-xl bg-red-500/20 border border-red-500/40 text-xs text-red-200">
