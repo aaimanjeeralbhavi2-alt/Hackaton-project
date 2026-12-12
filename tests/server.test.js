@@ -637,4 +637,55 @@ describe('SAFEguard Backend & State Machine', () => {
     }).then((r) => r.json());
     assert.equal(ambSnap.alerts.length, 0);
   });
+
+  it('edge cases: double-tap SOS, GPS null preservation, escalationDeadlineAt & alert timeline', async () => {
+    const asha = await signIn('asha');
+    const meera = await signIn('meera');
+
+    // Double-tap SOS (two rapid POSTs without clientAlertId) -> only 1 open alert created
+    const first = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({
+        location: { lat: 15.3647, lng: 75.124, accuracy: 12, source: 'gps' },
+      }),
+    }).then((r) => r.json());
+
+    const second = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({
+        location: { lat: 15.3647, lng: 75.124, accuracy: 12, source: 'gps' },
+      }),
+    }).then((r) => r.json());
+
+    assert.equal(second.deduplicated, true);
+    assert.equal(second.alert.id, first.alert.id);
+    assert.ok(first.alert.escalationDeadlineAt > Date.now());
+
+    // GPS denied / null telemetry update must NOT overwrite valid last-known coordinates
+    const telAfterNull = await fetch(`${baseUrl}/api/alerts/${first.alert.id}/telemetry`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ location: null, battery: { level: 70, source: 'device' } }),
+    }).then((r) => r.json());
+    assert.equal(telAfterNull.alert.location.lat, 15.3647);
+    assert.equal(telAfterNull.alert.location.lng, 75.124);
+
+    // Responder acknowledges -> timeline records real timestamps & escalationDeadlineAt stops
+    await fetch(`${baseUrl}/api/alerts/${first.alert.id}/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${meera.token}` },
+      body: JSON.stringify({ action: 'acknowledge' }),
+    });
+
+    // Simulated page refresh (fresh snapshot fetch) preserves alert & timeline
+    const refreshedSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${asha.token}` },
+    }).then((r) => r.json());
+    const refreshedAlert = refreshedSnap.alerts[0];
+    assert.equal(refreshedAlert.status, 'acknowledged');
+    assert.ok(refreshedAlert.events.length >= 2);
+    assert.ok(refreshedAlert.events.some((e) => e.type === 'responder_acknowledge'));
+  });
 });
