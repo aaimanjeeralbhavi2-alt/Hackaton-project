@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import LiveMap from './LiveMap';
 import { ActionButton } from './ActionButton';
-import { AlertStatusProgression, EscalationCountdown } from './StatusAnimations';
+import { AlertStatusProgression, AlertTimeline, EscalationCountdown } from './StatusAnimations';
 import { formatEta, formatTimeAgo } from '../lib/telemetry';
 
 export default function ResponderView({
@@ -385,6 +385,8 @@ export default function ResponderView({
                   Escalated at {new Date(selectedAlert.escalatedAt).toLocaleTimeString()}
                 </div>
               )}
+
+              <AlertTimeline events={selectedAlert.events} />
             </div>
           )}
         </div>

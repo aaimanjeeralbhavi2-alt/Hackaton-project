@@ -347,6 +347,14 @@ export class SafeguardEngine {
       noContactsWarning: contacts.length === 0,
       incidentId: null,
       offlineSynced: Boolean(payload.offlineSynced),
+      events: [
+        {
+          type: initialStatus === 'countdown' ? 'countdown_started' : 'sos_activated',
+          label: initialStatus === 'countdown' ? 'Pending countdown started' : 'SOS activated',
+          timestamp: now,
+          actor: user.name,
+        },
+      ],
     };
 
     this.state.alerts.unshift(alert);
@@ -443,6 +451,13 @@ export class SafeguardEngine {
     if (alert.status === 'active') return alert;
     this.clearCountdownTimer(alert.id);
     transitionAlert(alert, 'active', { now: this.now() });
+    if (!Array.isArray(alert.events)) alert.events = [];
+    alert.events.push({
+      type: 'sos_activated',
+      label: 'SOS activated',
+      timestamp: this.now(),
+      actor: alert.userName,
+    });
     this.onAlertActivated(alert);
     this.save();
     this.onBroadcast();
@@ -526,6 +541,13 @@ export class SafeguardEngine {
     if (!alert) throw Object.assign(new Error('Alert not found'), { statusCode: 404 });
     alert.sharingActive = false;
     alert.updatedAt = this.now();
+    if (!Array.isArray(alert.events)) alert.events = [];
+    alert.events.push({
+      type: 'sharing_stopped',
+      label: 'Live location sharing stopped',
+      timestamp: this.now(),
+      actor: alert.userName,
+    });
     this.addHistory({
       type: 'sharing_stopped',
       userId,
@@ -557,6 +579,13 @@ export class SafeguardEngine {
         alert.duressTriggeredAt = this.now();
         alert.sharingActive = true;
         alert.updatedAt = this.now();
+        if (!Array.isArray(alert.events)) alert.events = [];
+        alert.events.push({
+          type: 'duress_pin',
+          label: 'Duress PIN entered (alert kept live)',
+          timestamp: this.now(),
+          actor: owner.name,
+        });
         this.addHistory({
           type: 'duress_pin',
           userId: alert.userId,
@@ -578,6 +607,13 @@ export class SafeguardEngine {
     this.syncIncidentStatus(alert.incidentId);
 
     const actor = this.getAccount(actorId);
+    if (!Array.isArray(alert.events)) alert.events = [];
+    alert.events.push({
+      type: 'resolved',
+      label: isOwner ? 'User marked safe (resolved)' : `Resolved by ${actor?.name || actorId}`,
+      timestamp: this.now(),
+      actor: actor?.name || actorId,
+    });
     this.addHistory({
       type: 'sos_resolved',
       userId: alert.userId,
@@ -626,6 +662,13 @@ export class SafeguardEngine {
 
     transitionAlert(alert, targetState, { now: this.now(), responderId });
     this.clearEscalationTimer(alert.id);
+    if (!Array.isArray(alert.events)) alert.events = [];
+    alert.events.push({
+      type: `responder_${action}`,
+      label: `${responder?.name || responderId} marked ${action.replace('_', ' ')}`,
+      timestamp: this.now(),
+      actor: responder?.name || responderId,
+    });
 
     if (targetState === 'resolved') {
       this.syncIncidentStatus(alert.incidentId);
@@ -685,6 +728,13 @@ export class SafeguardEngine {
     alert.escalationDeadlineAt = null;
     alert.escalatedTo = secondary.map((c) => ({ id: c.id, name: c.name, responderId: c.responderId }));
     alert.updatedAt = this.now();
+    if (!Array.isArray(alert.events)) alert.events = [];
+    alert.events.push({
+      type: 'escalated',
+      label: `Escalated to ${secondary.length} secondary contact(s)`,
+      timestamp: this.now(),
+      actor: 'Server',
+    });
 
     this.addHistory({
       type: 'escalated',

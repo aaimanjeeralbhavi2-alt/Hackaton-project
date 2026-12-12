@@ -137,3 +137,25 @@ export function EscalationCountdown({ deadlineAt, escalatedAt, isTest, status })
 
   return null;
 }
+
+export function AlertTimeline({ events = [] }) {
+  if (!events?.length) return null;
+  return (
+    <div className="space-y-2 pt-2 border-t border-slate-700/60" aria-label="Alert timeline">
+      <div className="text-xs font-semibold text-slate-300">Alert Timeline</div>
+      <div className="space-y-1.5">
+        {events.map((ev, idx) => (
+          <div key={idx} className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
+              <span className="text-slate-200 truncate">{ev.label}</span>
+            </div>
+            <span className="font-mono text-[11px] text-slate-400 shrink-0">
+              {new Date(ev.timestamp).toLocaleTimeString()}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

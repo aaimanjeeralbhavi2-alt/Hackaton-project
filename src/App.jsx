@@ -43,6 +43,7 @@ import SensorDemoPanel from './components/SensorDemoPanel';
 import { ActionButton, SpringToggle } from './components/ActionButton';
 import {
   AlertStatusProgression,
+  AlertTimeline,
   EscalationCountdown,
   GpsRadarSweep,
   SuccessTick,
@@ -791,6 +792,8 @@ export default function App() {
                           ))}
                         </div>
                       )}
+
+                      <AlertTimeline events={activeAlert.events} />
                     </>
                   )}
                 </div>
