@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Compass, Info, Navigation, Plus, ShieldAlert, XCircle } from 'lucide-react';
+import { motion } from 'motion/react';
+import { CheckCircle2, Clock, Compass, Info, Navigation, Plus, XCircle } from 'lucide-react';
 import { apiRequest } from '../lib/api';
+import { ActionButton } from './ActionButton';
 
 const PRESET_DESTINATIONS = [
   { name: 'Vidyanagar Home', coords: { lat: 15.3647, lng: 75.1240 } },
@@ -140,16 +142,17 @@ export default function JourneyView({
                   stroke="rgba(148,163,184,0.2)"
                   strokeWidth="8"
                 />
-                <circle
+                <motion.circle
                   cx="60"
                   cy="60"
                   r="52"
                   fill="none"
-                  stroke={isGrace ? '#EF4444' : '#3B82F6'}
+                  stroke={isGrace ? '#EF4444' : '#06B6D4'}
                   strokeWidth="8"
                   strokeLinecap="round"
                   strokeDasharray={2 * Math.PI * 52}
-                  strokeDashoffset={2 * Math.PI * 52 * (1 - pct / 100)}
+                  animate={{ strokeDashoffset: 2 * Math.PI * 52 * (1 - pct / 100) }}
+                  transition={{ duration: 0.6, ease: 'easeOut' }}
                 />
               </svg>
               <div className="absolute text-center">
@@ -177,31 +180,28 @@ export default function JourneyView({
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <button
-              type="button"
+            <ActionButton
+              variant="call"
+              icon={CheckCircle2}
+              label="Confirm Arrival"
               onClick={handleArrive}
-              className="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center justify-center gap-2"
-            >
-              <CheckCircle2 className="w-4 h-4" /> Confirm Arrival
-            </button>
+            />
 
             {!activeJourney.isFollowMe && (
-              <button
-                type="button"
+              <ActionButton
+                variant="journey"
+                icon={Plus}
+                label="Add 10 min"
                 onClick={handleExtend}
-                className="px-4 py-3 rounded-xl bg-blue-600/25 hover:bg-blue-600/40 border border-blue-500/40 text-blue-200 font-semibold text-sm flex items-center justify-center gap-2"
-              >
-                <Plus className="w-4 h-4" /> Add 10 min
-              </button>
+              />
             )}
 
-            <button
-              type="button"
+            <ActionButton
+              variant="subtle"
+              icon={XCircle}
+              label="Cancel"
               onClick={handleCancel}
-              className="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm flex items-center justify-center gap-2"
-            >
-              <XCircle className="w-4 h-4" /> Cancel
-            </button>
+            />
           </div>
 
           <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 text-xs text-slate-400 flex items-start gap-2">
@@ -350,13 +350,13 @@ export default function JourneyView({
         </label>
       )}
 
-      <button
+      <ActionButton
         type="submit"
-        className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm flex items-center justify-center gap-2"
-      >
-        <Clock className="w-4 h-4" />
-        {isFollowMe ? 'Start Follow Me Share' : 'Start Safe Journey'}
-      </button>
+        variant="journey"
+        icon={Clock}
+        label={isFollowMe ? 'Start Follow Me Share' : 'Start Safe Journey'}
+        className="w-full"
+      />
     </form>
   );
 }

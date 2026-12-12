@@ -40,10 +40,10 @@ export default function QuickCallBar({ contacts = [], demoMode = false, onOpenCo
               key={t.id}
               type="button"
               onClick={() => setConfirmTarget(t)}
-              className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition ${
+              className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition active:scale-95 ${
                 t.isEmergency112
-                  ? 'bg-red-600/20 hover:bg-red-600/35 border-red-500/50 text-red-200'
-                  : 'bg-slate-900/80 hover:bg-slate-800 border-slate-700 text-slate-200'
+                  ? 'bg-gradient-to-r from-red-500 to-pink-600 border-rose-300/40 text-white shadow-[0_0_16px_rgba(244,63,94,0.3)]'
+                  : 'bg-gradient-to-r from-emerald-600 to-teal-500 border-teal-300/35 text-white shadow-[0_0_14px_rgba(20,184,166,0.28)]'
               }`}
             >
               <PhoneCall className="w-3.5 h-3.5 shrink-0" />

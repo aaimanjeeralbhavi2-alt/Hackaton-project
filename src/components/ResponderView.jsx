@@ -13,6 +13,8 @@ import {
   Users,
 } from 'lucide-react';
 import LiveMap from './LiveMap';
+import { ActionButton } from './ActionButton';
+import { AlertStatusProgression } from './StatusAnimations';
 import { formatEta, formatTimeAgo } from '../lib/telemetry';
 
 export default function ResponderView({
@@ -317,32 +319,32 @@ export default function ResponderView({
                   </div>
                 )}
 
+              {/* Status progression */}
+              <AlertStatusProgression status={selectedAlert.status} />
+
               {/* Actions */}
               {selectedAlert.status !== 'resolved' && selectedAlert.status !== 'cancelled' && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <button
-                    type="button"
+                  <ActionButton
+                    variant="journey"
+                    icon={ShieldAlert}
+                    label="Acknowledge"
                     disabled={selectedAlert.status !== 'active'}
                     onClick={() => onAction(selectedAlert.id, 'acknowledge')}
-                    className="px-3 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
-                  >
-                    <ShieldAlert className="w-4 h-4" /> Acknowledge
-                  </button>
-                  <button
-                    type="button"
+                  />
+                  <ActionButton
+                    variant="amber"
+                    icon={Navigation}
+                    label="En Route"
                     disabled={selectedAlert.status === 'en_route'}
                     onClick={() => onAction(selectedAlert.id, 'en_route')}
-                    className="px-3 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
-                  >
-                    <Navigation className="w-4 h-4" /> En Route
-                  </button>
-                  <button
-                    type="button"
+                  />
+                  <ActionButton
+                    variant="call"
+                    icon={CheckCircle2}
+                    label="Resolve"
                     onClick={() => onAction(selectedAlert.id, 'resolve')}
-                    className="px-3 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
-                  >
-                    <CheckCircle2 className="w-4 h-4" /> Resolve
-                  </button>
+                  />
                 </div>
               )}
 

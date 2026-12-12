@@ -5,86 +5,91 @@ import { Shield, MapPin } from 'lucide-react';
 const TITLE = 'SAFEguard';
 
 export default function SplashScreen({ onDone }) {
+  // Phase 0 (0-1s): glowing particles gather into a shield
+  // Phase 1 (1-2s): location pin drops in & "SAFEguard" reveals letter by letter
+  // Phase 2 (2-3s): blue light sweeps logo, then zooms into Home
   const [phase, setPhase] = useState(0);
 
   useEffect(() => {
-    const t1 = setTimeout(() => setPhase(1), 600);
-    const t2 = setTimeout(() => setPhase(2), 1200);
-    const t3 = setTimeout(() => setPhase(3), 2450);
+    const t1 = setTimeout(() => setPhase(1), 1000);
+    const t2 = setTimeout(() => setPhase(2), 2000);
+    const tZoom = setTimeout(() => setPhase(3), 2550);
     const tDone = setTimeout(onDone, 3000);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
-      clearTimeout(t3);
+      clearTimeout(tZoom);
       clearTimeout(tDone);
     };
   }, [onDone]);
 
-  const particles = Array.from({ length: 12 }, (_, i) => {
-    const angle = (i / 12) * Math.PI * 2;
+  const particles = Array.from({ length: 14 }, (_, i) => {
+    const angle = (i / 14) * Math.PI * 2;
     return {
       id: i,
-      x: Math.cos(angle) * 110,
-      y: Math.sin(angle) * 110,
+      x: Math.cos(angle) * 115,
+      y: Math.sin(angle) * 115,
     };
   });
 
   return (
     <motion.div
       initial={{ opacity: 1, scale: 1 }}
-      animate={phase === 3 ? { opacity: 0, scale: 1.15 } : { opacity: 1, scale: 1 }}
-      transition={{ duration: 0.65, ease: 'easeInOut' }}
+      animate={phase === 3 ? { opacity: 0, scale: 1.22 } : { opacity: 1, scale: 1 }}
+      transition={{ duration: 0.45, ease: 'easeInOut' }}
       className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#070B19] text-white overflow-hidden px-6"
       role="dialog"
       aria-label="SAFEguard welcome animation"
     >
-      {/* Blue light sweep */}
+      {/* 2-3s: Blue light sweep across logo */}
       <motion.div
         initial={{ x: '-120%', opacity: 0 }}
-        animate={phase >= 2 ? { x: '120%', opacity: [0, 0.35, 0] } : {}}
-        transition={{ duration: 1.1, ease: 'easeInOut' }}
-        className="pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-blue-500/30 to-transparent skew-x-12"
+        animate={phase >= 2 ? { x: '120%', opacity: [0, 0.45, 0] } : {}}
+        transition={{ duration: 0.55, ease: 'easeInOut' }}
+        className="pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-blue-400/35 to-transparent skew-x-12"
       />
 
       <div className="relative flex items-center justify-center w-32 h-32 mb-6">
-        {/* Converging particles */}
+        {/* 0-1s: Glowing particles gather into shield */}
         {particles.map((p) => (
           <motion.span
             key={p.id}
-            initial={{ x: p.x, y: p.y, opacity: 0, scale: 0.4 }}
-            animate={{ x: 0, y: 0, opacity: phase >= 1 ? 0 : 0.9, scale: 1 }}
-            transition={{ duration: 0.75, ease: 'easeOut' }}
-            className="absolute w-2.5 h-2.5 rounded-full bg-blue-400 shadow-[0_0_10px_#3B82F6]"
+            initial={{ x: p.x, y: p.y, opacity: 0.95, scale: 0.6 }}
+            animate={{ x: 0, y: 0, opacity: phase >= 1 ? 0 : 0.95, scale: phase >= 1 ? 0.2 : 1 }}
+            transition={{ duration: 0.9, ease: 'easeOut' }}
+            className="absolute w-2.5 h-2.5 rounded-full bg-blue-400 shadow-[0_0_12px_#3B82F6]"
           />
         ))}
 
-        {/* Shield */}
+        {/* Shield forms at ~0.5-1s */}
         <motion.div
-          initial={{ scale: 0.5, opacity: 0 }}
-          animate={{ scale: phase >= 1 ? 1 : 0.6, opacity: phase >= 1 ? 1 : 0 }}
-          transition={{ duration: 0.55, type: 'spring' }}
-          className="relative flex items-center justify-center w-24 h-24 rounded-3xl bg-blue-500/15 border border-blue-400/40 shadow-[0_0_40px_rgba(59,130,246,0.3)]"
+          initial={{ scale: 0.4, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ delay: 0.35, duration: 0.55, type: 'spring', stiffness: 220, damping: 18 }}
+          className="relative flex items-center justify-center w-24 h-24 rounded-3xl bg-gradient-to-br from-blue-500/25 to-cyan-500/15 border border-blue-400/50 shadow-[0_0_45px_rgba(59,130,246,0.38)]"
         >
           <Shield className="w-14 h-14 text-blue-400" strokeWidth={1.8} />
+
+          {/* 1-2s: Location pin drops in */}
           <motion.div
-            initial={{ scale: 0, y: -8, opacity: 0 }}
+            initial={{ scale: 0, y: -28, opacity: 0 }}
             animate={phase >= 1 ? { scale: 1, y: 0, opacity: 1 } : {}}
-            transition={{ delay: 0.2, type: 'spring' }}
+            transition={{ duration: 0.45, type: 'spring', stiffness: 280, damping: 18 }}
             className="absolute"
           >
-            <MapPin className="w-6 h-6 text-red-400 fill-red-500/30" />
+            <MapPin className="w-6 h-6 text-rose-400 fill-rose-500/35 drop-shadow-[0_0_8px_rgba(244,63,94,0.6)]" />
           </motion.div>
         </motion.div>
       </div>
 
-      {/* Letter-by-letter reveal */}
-      <div className="flex items-center tracking-tight text-3xl font-bold mb-2" aria-label="SAFEguard">
+      {/* 1-2s: "SAFEguard" appears letter by letter */}
+      <div className="flex items-center tracking-tight text-3xl font-bold font-display mb-2" aria-label="SAFEguard">
         {TITLE.split('').map((ch, idx) => (
           <motion.span
             key={idx}
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={phase >= 1 ? { opacity: 1, y: 0 } : {}}
-            transition={{ delay: 0.22 + idx * 0.05, duration: 0.22 }}
+            transition={{ delay: idx * 0.055, duration: 0.2 }}
             className={idx < 4 ? 'text-white' : 'text-blue-400'}
           >
             {ch}
@@ -94,8 +99,9 @@ export default function SplashScreen({ onDone }) {
 
       <motion.p
         initial={{ opacity: 0 }}
-        animate={{ opacity: phase >= 2 ? 0.8 : 0 }}
-        className="text-sm text-slate-400 text-center max-w-xs"
+        animate={{ opacity: phase >= 1 ? 0.85 : 0 }}
+        transition={{ delay: 0.35, duration: 0.35 }}
+        className="text-sm text-slate-300 text-center max-w-xs"
       >
         One-hand emergency coordination &amp; trusted responder network
       </motion.p>

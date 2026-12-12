@@ -40,6 +40,8 @@ import ResponderView from './components/ResponderView';
 import DemoControlPanel from './components/DemoControlPanel';
 import QuickCallBar from './components/QuickCallBar';
 import SensorDemoPanel from './components/SensorDemoPanel';
+import { ActionButton, SpringToggle } from './components/ActionButton';
+import { AlertStatusProgression, GpsRadarSweep, SuccessTick } from './components/StatusAnimations';
 import { AreYouOkOverlay, BystanderOfflineScreen } from './components/AccidentOverlays';
 import {
   FakeCallOverlay,
@@ -433,7 +435,7 @@ export default function App() {
             exit={{ opacity: 0, y: -16 }}
             className="fixed top-4 right-4 z-50 px-4 py-3 rounded-2xl bg-slate-900/95 border border-emerald-500/50 text-xs font-semibold text-emerald-200 shadow-xl flex items-center gap-2"
           >
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <SuccessTick size={22} />
             <span>{toastMsg}</span>
           </motion.div>
         )}
@@ -647,6 +649,15 @@ export default function App() {
           </AnimatePresence>
 
           {/* --- USER TABS --- */}
+          <AnimatePresence mode="wait">
+          <motion.div
+            key={tab}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="space-y-4"
+          >
           {!isResponder && tab === 'home' && (
             <div className="space-y-5">
               {/* Active Alert Card (or plain Silent SOS card) */}
@@ -698,6 +709,8 @@ export default function App() {
                           </span>
                         )}
                       </div>
+
+                      <AlertStatusProgression status={activeAlert.status} />
 
                       {/* Responder statuses with distance & ETA estimate */}
                       <div className="space-y-2">
@@ -780,21 +793,27 @@ export default function App() {
                     </div>
                   )}
 
-                  <div className="relative flex items-center justify-center py-2">
+                  <div className="relative flex items-center justify-center py-3">
                     <motion.div
-                      animate={{ scale: [1, 1.18, 1], opacity: [0.45, 0.12, 0.45] }}
+                      animate={{ scale: [1, 1.24, 1], opacity: [0.45, 0.08, 0.45] }}
                       transition={{ duration: 2.2, repeat: Infinity }}
-                      className="absolute w-48 h-48 rounded-full bg-red-500/30"
+                      className="absolute w-48 h-48 rounded-full bg-gradient-to-r from-red-500/35 to-pink-500/35"
                     />
-                    <button
+                    <motion.div
+                      animate={{ scale: [1.05, 1.36, 1.05], opacity: [0.25, 0.04, 0.25] }}
+                      transition={{ duration: 2.8, repeat: Infinity, delay: 0.4 }}
+                      className="absolute w-48 h-48 rounded-full border border-rose-400/35"
+                    />
+                    <motion.button
+                      whileTap={{ scale: 0.94 }}
                       type="button"
                       onClick={() => sg.startSosCountdown({ isTest: false, isSilent: false })}
                       aria-label="Trigger Emergency SOS"
-                      className="relative w-44 h-44 rounded-full bg-gradient-to-b from-red-500 to-red-700 hover:from-red-400 hover:to-red-600 active:scale-95 transition shadow-[0_0_45px_rgba(239,68,68,0.5)] border-4 border-red-300/40 flex flex-col items-center justify-center text-white"
+                      className="relative w-44 h-44 rounded-full bg-gradient-to-br from-red-500 via-rose-500 to-pink-600 hover:brightness-110 transition shadow-[0_0_50px_rgba(244,63,94,0.55)] border-4 border-rose-200/45 flex flex-col items-center justify-center text-white"
                     >
-                      <span className="text-4xl font-black tracking-wider">SOS</span>
-                      <span className="text-xs font-medium text-red-100 mt-1">Tap for 5s countdown</span>
-                    </button>
+                      <span className="text-4xl font-black tracking-wider font-display">SOS</span>
+                      <span className="text-xs font-medium text-rose-100 mt-1">Tap for 5s countdown</span>
+                    </motion.button>
                   </div>
 
                   {/* Pro Actions Row */}
@@ -804,34 +823,28 @@ export default function App() {
                       expectedPin="1234"
                     />
 
-                    <button
-                      type="button"
+                    <ActionButton
+                      variant="location"
+                      icon={EyeOff}
+                      label="Silent SOS (Discreet)"
                       onClick={() => sg.startSosCountdown({ isSilent: true })}
-                      className="w-full py-3.5 px-4 rounded-2xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-sm flex items-center justify-center gap-2"
-                    >
-                      <EyeOff className="w-4 h-4 text-slate-400" />
-                      Silent SOS (Discreet)
-                    </button>
+                    />
                   </div>
 
                   <div className="w-full grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
+                    <ActionButton
+                      variant="amber"
+                      icon={PhoneCall}
+                      label={fakeCallDelaySec ? `Fake Call (${fakeCallDelaySec}s)` : 'Fake Call Now'}
                       onClick={() => scheduleFakeCall(0)}
-                      className="py-3 px-3 rounded-xl bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5"
-                    >
-                      <PhoneCall className="w-4 h-4 text-emerald-400" />
-                      {fakeCallDelaySec ? `Fake Call (${fakeCallDelaySec}s)` : 'Fake Call Now'}
-                    </button>
+                    />
 
-                    <button
-                      type="button"
+                    <ActionButton
+                      variant="journey"
+                      icon={FlaskConical}
+                      label="Test Mode SOS"
                       onClick={() => sg.startSosCountdown({ isTest: true })}
-                      className="py-3 px-3 rounded-xl bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-cyan-300 flex items-center justify-center gap-1.5"
-                    >
-                      <FlaskConical className="w-4 h-4" />
-                      Run Test Mode SOS
-                    </button>
+                    />
                   </div>
 
                   {/* 5D Quick Trigger: Triple-Tap SOS Zone */}
@@ -919,8 +932,9 @@ export default function App() {
           {!isResponder && tab === 'map' && (
             <div className="glass-card rounded-2xl p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold flex items-center gap-2">
-                  <MapPin className="w-5 h-5 text-blue-400" /> Live Location &amp; Telemetry
+                <h2 className="text-lg font-semibold flex items-center gap-2.5">
+                  <GpsRadarSweep active={sg.gpsStatus === 'active'} />
+                  Live Location &amp; Telemetry
                 </h2>
                 <div className="flex items-center gap-2 text-xs">
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700">
@@ -944,31 +958,21 @@ export default function App() {
               />
 
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
+                <ActionButton
+                  variant={sg.gpsMode === 'real' ? 'location' : 'subtle'}
+                  icon={MapPin}
+                  label="Use Real GPS (watchPosition)"
                   onClick={sg.requestRealGps}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-semibold border ${
-                    sg.gpsMode === 'real'
-                      ? 'bg-blue-600 border-blue-400 text-white'
-                      : 'bg-slate-900 border-slate-700 text-slate-300'
-                  }`}
-                >
-                  Use Real GPS (watchPosition)
-                </button>
-                <button
-                  type="button"
+                />
+                <ActionButton
+                  variant={sg.gpsMode === 'simulated' ? 'amber' : 'subtle'}
+                  icon={Compass}
+                  label="Use Hubballi Simulated Route"
                   onClick={() => {
                     sg.setGpsMode('simulated');
                     sg.setSimulateGpsLoss(false);
                   }}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-semibold border ${
-                    sg.gpsMode === 'simulated'
-                      ? 'bg-amber-600/30 border-amber-400 text-amber-200'
-                      : 'bg-slate-900 border-slate-700 text-slate-300'
-                  }`}
-                >
-                  Use Hubballi Simulated Route
-                </button>
+                />
               </div>
             </div>
           )}
@@ -1099,17 +1103,11 @@ export default function App() {
                       Detects ~{accidentDetection.impactG}g impact followed by ~10s stillness, then starts a 15s &ldquo;Are you OK?&rdquo; alarm.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => accidentDetection.toggleAccidentDetection(!accidentDetection.accidentEnabled)}
-                    className={`px-4 py-2 rounded-xl text-xs font-semibold border shrink-0 ${
-                      accidentDetection.accidentEnabled
-                        ? 'bg-emerald-600 border-emerald-400 text-white'
-                        : 'bg-slate-800 border-slate-700 text-slate-300'
-                    }`}
-                  >
-                    {accidentDetection.accidentEnabled ? 'Enabled' : 'Enable'}
-                  </button>
+                  <SpringToggle
+                    checked={accidentDetection.accidentEnabled}
+                    onChange={(v) => accidentDetection.toggleAccidentDetection(v)}
+                    label="Toggle Possible Accident Detection"
+                  />
                 </div>
 
                 {accidentDetection.accidentEnabled && (
@@ -1147,17 +1145,11 @@ export default function App() {
                       {quickTriggers.motionPermission === 'unsupported' && ' (Motion sensor unavailable)'}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => quickTriggers.toggleShake(!quickTriggers.shakeEnabled)}
-                    className={`px-4 py-2 rounded-xl text-xs font-semibold border shrink-0 ${
-                      quickTriggers.shakeEnabled
-                        ? 'bg-emerald-600 border-emerald-400 text-white'
-                        : 'bg-slate-800 border-slate-700 text-slate-300'
-                    }`}
-                  >
-                    {quickTriggers.shakeEnabled ? 'Enabled' : 'Enable'}
-                  </button>
+                  <SpringToggle
+                    checked={quickTriggers.shakeEnabled}
+                    onChange={(v) => quickTriggers.toggleShake(v)}
+                    label="Toggle Shake to Trigger SOS"
+                  />
                 </div>
 
                 {quickTriggers.shakeEnabled && (
@@ -1251,6 +1243,8 @@ export default function App() {
               onUpdated={sg.refreshSnapshot}
             />
           )}
+          </motion.div>
+          </AnimatePresence>
         </main>
       </div>
 
