@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Clock } from 'lucide-react';
+import { Clock, Eye, ShieldOff } from 'lucide-react';
 
 const STEPS = ['active', 'acknowledged', 'en_route', 'resolved'];
 
@@ -156,6 +156,69 @@ export function AlertTimeline({ events = [] }) {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+export function WhoCanSeePanel({ activeAlert, activeJourney, contacts = [], onStopSharing }) {
+  const isAlertSharing = Boolean(activeAlert?.sharingActive);
+  const isJourneySharing = Boolean(activeJourney && (activeJourney.status === 'active' || activeJourney.status === 'grace'));
+
+  const viewers = [];
+  if (isAlertSharing) {
+    for (const c of contacts) {
+      if (c.tier === 'PRIMARY' || activeAlert.escalatedAt) {
+        viewers.push({ id: c.id, name: c.name, role: c.tier });
+      }
+    }
+    if (activeAlert.possibleAccident && !activeAlert.isTest) {
+      viewers.push({ id: 'ambulance-108', name: 'Ambulance 108 (Simulated)', role: 'ACCIDENT ONLY' });
+    }
+  } else if (isJourneySharing) {
+    const chosen = contacts.find((c) => c.id === activeJourney.contactId);
+    if (chosen) {
+      viewers.push({ id: chosen.id, name: chosen.name, role: `${chosen.tier} (Journey)` });
+    } else {
+      for (const c of contacts) {
+        viewers.push({ id: c.id, name: c.name, role: `${c.tier} (Journey)` });
+      }
+    }
+  }
+
+  return (
+    <div className="glass-card rounded-2xl p-4 space-y-3" aria-label="Who can see my location">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Eye className={`w-4 h-4 ${viewers.length ? 'text-rose-400' : 'text-emerald-400'}`} />
+          <h3 className="text-sm font-semibold">Who Can See My Location</h3>
+        </div>
+        {isAlertSharing && onStopSharing && (
+          <button
+            type="button"
+            onClick={() => onStopSharing(activeAlert.id)}
+            className="px-3 py-1.5 rounded-xl bg-red-600/25 hover:bg-red-600/40 border border-red-500/50 text-red-200 text-xs font-semibold flex items-center gap-1.5 min-h-[36px]"
+          >
+            <ShieldOff className="w-3.5 h-3.5" /> Stop Sharing
+          </button>
+        )}
+      </div>
+
+      {viewers.length === 0 ? (
+        <p className="text-xs text-slate-400">
+          Nobody can see your live location right now. Sharing starts only when you trigger an SOS or Safe Journey.
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {viewers.map((v) => (
+            <span
+              key={v.id}
+              className="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-xs text-slate-200"
+            >
+              {v.name} <span className="text-[10px] text-blue-300 font-semibold">({v.role})</span>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

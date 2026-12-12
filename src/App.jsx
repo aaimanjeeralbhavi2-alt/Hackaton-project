@@ -47,6 +47,7 @@ import {
   EscalationCountdown,
   GpsRadarSweep,
   SuccessTick,
+  WhoCanSeePanel,
 } from './components/StatusAnimations';
 import { AreYouOkOverlay, BystanderOfflineScreen } from './components/AccidentOverlays';
 import {
@@ -911,6 +912,15 @@ export default function App() {
               )}
 
               {/* 5B.7 Safety Readiness Card */}
+              {!isSilentActive && (
+                <WhoCanSeePanel
+                  activeAlert={activeAlert}
+                  activeJourney={sg.myActiveJourney}
+                  contacts={myContacts}
+                  onStopSharing={sg.stopSharing}
+                />
+              )}
+
               <div className="glass-card rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold flex items-center gap-2">
@@ -989,6 +999,13 @@ export default function App() {
                   }}
                 />
               </div>
+
+              <WhoCanSeePanel
+                activeAlert={activeAlert}
+                activeJourney={sg.myActiveJourney}
+                contacts={myContacts}
+                onStopSharing={sg.stopSharing}
+              />
             </div>
           )}
 
