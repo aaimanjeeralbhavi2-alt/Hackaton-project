@@ -303,6 +303,7 @@ export class SafeguardEngine {
           ? [validLoc]
           : [],
       battery: payload.battery || { level: null, source: 'unavailable' },
+      weather: payload.weather || null,
       isTest,
       isSilent: Boolean(payload.isSilent),
       underDuress: false,
@@ -408,6 +409,14 @@ export class SafeguardEngine {
             : alert.battery?.level ?? null,
         charging: Boolean(payload.battery.charging),
         source: payload.battery.source || alert.battery?.source || 'unavailable',
+      };
+    }
+
+    if (payload.weather && typeof payload.weather === 'object' && Number.isFinite(payload.weather.temperatureC)) {
+      alert.weather = {
+        temperatureC: payload.weather.temperatureC,
+        condition: String(payload.weather.condition || 'Clear/Variable'),
+        fetchedAt: payload.weather.fetchedAt || now,
       };
     }
 
@@ -925,6 +934,7 @@ export class SafeguardEngine {
       location: allowLiveLoc ? alert.location : null,
       trail: allowLiveLoc ? alert.trail : [],
       battery: allowLiveLoc ? alert.battery : { level: null, source: 'revoked' },
+      weather: allowLiveLoc ? alert.weather || null : null,
       responderStatuses,
     };
   }

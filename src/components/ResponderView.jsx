@@ -4,6 +4,8 @@ import {
   Battery,
   CheckCircle2,
   Clock,
+  CloudSun,
+  ExternalLink,
   Navigation,
   Radio,
   ShieldAlert,
@@ -181,6 +183,39 @@ export default function ResponderView({
                   Live location sharing has stopped for this alert.
                 </div>
               )}
+
+              {/* 5D Easy Tracking: Weather + Battery + Open in Maps (only while authorized & active) */}
+              {selectedAlert.sharingActive &&
+                selectedAlert.status !== 'resolved' &&
+                selectedAlert.status !== 'cancelled' && (
+                  <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-3 text-slate-300">
+                      <span className="inline-flex items-center gap-1">
+                        <CloudSun className="w-4 h-4 text-amber-300" />
+                        {selectedAlert.weather
+                          ? `${selectedAlert.weather.temperatureC}°C • ${selectedAlert.weather.condition}`
+                          : 'Weather: Unavailable'}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Battery className="w-4 h-4 text-emerald-400" />
+                        {selectedAlert.battery?.level !== null && selectedAlert.battery?.level !== undefined
+                          ? `${selectedAlert.battery.level}%`
+                          : 'Unavailable'}
+                      </span>
+                    </div>
+
+                    {selectedAlert.location?.lat && selectedAlert.location?.lng && (
+                      <a
+                        href={`https://maps.google.com/?q=${selectedAlert.location.lat},${selectedAlert.location.lng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold min-h-[36px]"
+                      >
+                        Open in Maps <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
+                )}
 
               {/* Actions */}
               {selectedAlert.status !== 'resolved' && selectedAlert.status !== 'cancelled' && (

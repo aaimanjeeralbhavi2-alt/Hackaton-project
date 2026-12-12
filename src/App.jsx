@@ -5,6 +5,7 @@ import {
   Battery,
   CheckCircle2,
   Clock,
+  CloudSun,
   Compass,
   EyeOff,
   FlaskConical,
@@ -638,6 +639,29 @@ export default function App() {
                   </button>
                 </div>
               )}
+
+              {/* 5D Weather & Telemetry Pill on Home */}
+              <div className="glass-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-slate-200">
+                  <CloudSun className="w-4 h-4 text-amber-300 shrink-0" />
+                  {sg.weather ? (
+                    <span>
+                      <strong>{sg.weather.temperatureC}°C</strong> • {sg.weather.condition}{' '}
+                      <span className="text-slate-400">
+                        (Open-Meteo {formatTimeAgo(sg.weather.fetchedAt)})
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">Weather: Unavailable</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 text-slate-300">
+                  <Battery className="w-4 h-4 text-emerald-400" />
+                  <span>
+                    {sg.battery.level !== null ? `${sg.battery.level}% (${sg.battery.source})` : 'Battery Unavailable'}
+                  </span>
+                </div>
+              </div>
 
               {/* 5D Quick Call Bar on Home */}
               {!activeAlert && (

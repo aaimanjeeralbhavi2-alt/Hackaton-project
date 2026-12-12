@@ -14,6 +14,7 @@ import {
   readBatteryStatus,
   triggerHaptic,
 } from '../lib/telemetry';
+import { fetchOpenMeteoWeather, getCachedWeather } from '../lib/weather';
 
 export function useSafeguard() {
   const [session, setSession] = useState(() => getStoredSession());
@@ -36,6 +37,7 @@ export function useSafeguard() {
   const [gpsStatus, setGpsStatus] = useState('idle'); // 'idle' | 'fixing' | 'active' | 'lost' | 'denied'
   const [lastValidLocation, setLastValidLocation] = useState(null);
   const [battery, setBattery] = useState({ level: 82, charging: false, source: 'simulated' });
+  const [weather, setWeather] = useState(() => getCachedWeather());
 
   // Local 5s SOS countdown (nothing sent to server until countdown completes)
   const [countdown, setCountdown] = useState(null); // { secondsLeft, options, clientAlertId }
@@ -105,6 +107,23 @@ export function useSafeguard() {
       clearInterval(id);
     };
   }, []);
+
+  // Open-Meteo non-blocking weather fetch (cached with timestamp, never delays alerts)
+  useEffect(() => {
+    if (!lastValidLocation?.lat || !lastValidLocation?.lng || simulateOffline || !browserOnline) return;
+    const cached = getCachedWeather();
+    if (cached && Date.now() - cached.fetchedAt < 10 * 60 * 1000) {
+      setWeather(cached);
+      return;
+    }
+    let cancelled = false;
+    fetchOpenMeteoWeather(lastValidLocation.lat, lastValidLocation.lng).then((reading) => {
+      if (!cancelled && reading) setWeather(reading);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [lastValidLocation?.lat, lastValidLocation?.lng, simulateOffline, browserOnline]);
 
   // Fetch snapshot via HTTP
   const refreshSnapshot = useCallback(async () => {
@@ -334,6 +353,7 @@ export function useSafeguard() {
             body: {
               location: simulateGpsLoss ? null : lastValidLocation,
               battery,
+              weather,
             },
           });
         } catch {}
@@ -415,6 +435,7 @@ export function useSafeguard() {
         clientAlertId,
         location: lastValidLocation,
         battery,
+        weather,
         isTest: Boolean(options.isTest),
         isSilent: Boolean(options.isSilent),
         source: options.source || 'sos_button',
@@ -569,6 +590,7 @@ export function useSafeguard() {
     requestRealGps,
     lastValidLocation,
     battery,
+    weather,
     countdown,
     startSosCountdown,
     cancelSosCountdown,

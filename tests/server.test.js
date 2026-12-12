@@ -215,14 +215,16 @@ describe('SAFEguard Backend & State Machine', () => {
       },
       body: JSON.stringify({
         location: { lat: 15.3647, lng: 75.124, accuracy: 10, source: 'gps' },
+        weather: { temperatureC: 27.4, condition: 'Clear sky', fetchedAt: Date.now() },
       }),
     }).then((r) => r.json());
 
-    // Meera sees location initially
+    // Meera sees location and weather initially
     let meeraSnap = await fetch(`${baseUrl}/api/snapshot`, {
       headers: { Authorization: `Bearer ${meera.token}` },
     }).then((r) => r.json());
     assert.ok(meeraSnap.alerts[0].location);
+    assert.equal(meeraSnap.alerts[0].weather.temperatureC, 27.4);
 
     // Asha clicks Stop Sharing
     await fetch(`${baseUrl}/api/alerts/${alert.id}/stop-sharing`, {
@@ -230,11 +232,12 @@ describe('SAFEguard Backend & State Machine', () => {
       headers: { Authorization: `Bearer ${asha.token}` },
     });
 
-    // Meera loses live location access
+    // Meera loses live location and weather access
     meeraSnap = await fetch(`${baseUrl}/api/snapshot`, {
       headers: { Authorization: `Bearer ${meera.token}` },
     }).then((r) => r.json());
     assert.equal(meeraSnap.alerts[0].location, null);
+    assert.equal(meeraSnap.alerts[0].weather, null);
     assert.equal(meeraSnap.alerts[0].trail.length, 0);
 
     // Telemetry update after stop-sharing is rejected
