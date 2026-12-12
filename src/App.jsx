@@ -50,9 +50,11 @@ export default function App() {
   const sg = useSafeguard();
   const [showSplash, setShowSplash] = useState(() => {
     try {
-      return !sessionStorage.getItem('safeguard_splash_seen');
+      const isSosShortcut = new URLSearchParams(window.location.search).get('action') === 'sos';
+      if (isSosShortcut) return false;
+      return !localStorage.getItem('safeguard_intro_seen_v1');
     } catch {
-      return true;
+      return false;
     }
   });
   const [tab, setTab] = useState('home');
@@ -97,7 +99,7 @@ export default function App() {
   const finishSplash = () => {
     setShowSplash(false);
     try {
-      sessionStorage.setItem('safeguard_splash_seen', '1');
+      localStorage.setItem('safeguard_intro_seen_v1', '1');
     } catch {}
   };
 
