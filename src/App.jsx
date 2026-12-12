@@ -37,6 +37,7 @@ import OfflineBanner from './components/OfflineBanner';
 import JourneyView from './components/JourneyView';
 import ResponderView from './components/ResponderView';
 import DemoControlPanel from './components/DemoControlPanel';
+import QuickCallBar from './components/QuickCallBar';
 import {
   FakeCallOverlay,
   HoldUntilSafeButton,
@@ -549,6 +550,11 @@ export default function App() {
                           <CheckCircle2 className="w-4 h-4" /> I Am Safe
                         </button>
                       </div>
+
+                      <QuickCallBar
+                        contacts={myContacts}
+                        demoMode={Boolean(sg.snapshot?.config?.demoMode)}
+                      />
                     </>
                   )}
                 </div>
@@ -631,6 +637,15 @@ export default function App() {
                     </span>
                   </button>
                 </div>
+              )}
+
+              {/* 5D Quick Call Bar on Home */}
+              {!activeAlert && (
+                <QuickCallBar
+                  contacts={myContacts}
+                  demoMode={Boolean(sg.snapshot?.config?.demoMode)}
+                  onOpenContacts={() => setTab('contacts')}
+                />
               )}
 
               {/* 5B.7 Safety Readiness Card */}
