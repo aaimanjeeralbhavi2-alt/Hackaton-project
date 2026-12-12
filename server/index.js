@@ -18,6 +18,8 @@ const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
@@ -327,7 +329,7 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   const port = Number(process.env.PORT || 3001);
   const { server } = createAppServer();
-  server.listen(port, () => {
-    console.log(`SAFEguard server listening on http://localhost:${port}`);
+  server.listen(port, '0.0.0.0', () => {
+    console.log(`SAFEguard server listening on http://0.0.0.0:${port}`);
   });
 }
