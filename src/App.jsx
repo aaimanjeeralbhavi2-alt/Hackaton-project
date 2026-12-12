@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { useSafeguard } from './hooks/useSafeguard';
+import { useQuickTriggers } from './hooks/useQuickTriggers';
 import { apiRequest } from './lib/api';
 import { formatEta, formatTimeAgo } from './lib/telemetry';
 import SplashScreen from './components/SplashScreen';
@@ -63,6 +64,20 @@ export default function App() {
 
   const account = sg.snapshot?.account || sg.session?.account || null;
   const isResponder = account?.role === 'responder';
+
+  const quickTriggers = useQuickTriggers({
+    enabledForUser: Boolean(account && !isResponder && !sg.myActiveAlert),
+    onTriggerSos: (opts) => sg.startSosCountdown(opts),
+  });
+
+  // Handle PWA manifest shortcut "/?action=sos" (bypasses intro & starts 5s countdown once signed in)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('action') === 'sos' && account && !isResponder && !sg.myActiveAlert && !sg.countdown) {
+      sg.startSosCountdown({ source: 'pwa_shortcut' });
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, [account?.id, isResponder, sg.myActiveAlert, sg.countdown]);
 
   // Open onboarding once for user accounts that haven't completed it
   useEffect(() => {
@@ -601,6 +616,20 @@ export default function App() {
                       Run Test Mode SOS
                     </button>
                   </div>
+
+                  {/* 5D Quick Trigger: Triple-Tap SOS Zone */}
+                  <button
+                    type="button"
+                    onClick={quickTriggers.handleSosZoneTap}
+                    className="w-full py-3 px-4 rounded-2xl bg-slate-900/60 hover:bg-slate-800/80 border border-dashed border-red-500/40 text-xs text-slate-300 flex items-center justify-between gap-2"
+                  >
+                    <span>
+                      <strong className="text-red-300">Triple-Tap SOS Zone</strong> (tap 3× quickly while app is open)
+                    </span>
+                    <span className="font-mono text-red-300 font-bold">
+                      {quickTriggers.tripleTapCount}/3
+                    </span>
+                  </button>
                 </div>
               )}
 
@@ -791,6 +820,64 @@ export default function App() {
                   Save PINs
                 </button>
               </form>
+
+              {/* 5D Quick Triggers & Honest Power-Button Disclosure */}
+              <div className="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+                <h2 className="text-lg font-semibold flex items-center gap-2">
+                  <ShieldAlert className="w-5 h-5 text-red-400" /> Quick Triggers &amp; Device Limits
+                </h2>
+
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                  <div>
+                    <div className="text-sm font-semibold text-slate-200">Shake to Trigger SOS (Opt-in)</div>
+                    <div className="text-xs text-slate-400">
+                      Starts the 5s SOS countdown when shaken while the app is open.
+                      {quickTriggers.motionPermission === 'denied' && ' (Motion permission denied)'}
+                      {quickTriggers.motionPermission === 'unsupported' && ' (Motion sensor unavailable)'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => quickTriggers.toggleShake(!quickTriggers.shakeEnabled)}
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold border shrink-0 ${
+                      quickTriggers.shakeEnabled
+                        ? 'bg-emerald-600 border-emerald-400 text-white'
+                        : 'bg-slate-800 border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    {quickTriggers.shakeEnabled ? 'Enabled' : 'Enable'}
+                  </button>
+                </div>
+
+                {quickTriggers.shakeEnabled && (
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-slate-300">Shake Sensitivity:</span>
+                    <div className="flex gap-1.5">
+                      {['low', 'medium', 'high'].map((lvl) => (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => quickTriggers.setShakeSensitivity(lvl)}
+                          className={`px-3 py-1.5 rounded-lg capitalize font-semibold border min-h-[36px] ${
+                            quickTriggers.shakeSensitivity === lvl
+                              ? 'bg-blue-600 border-blue-400 text-white'
+                              : 'bg-slate-900 border-slate-700 text-slate-300'
+                          }`}
+                        >
+                          {lvl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-700/70 text-xs text-slate-300 space-y-1">
+                  <div className="font-semibold text-slate-200">Power-Button SOS Limitation</div>
+                  <p className="text-slate-400">
+                    Web browsers cannot detect hardware power-button presses. SAFEguard does not fake power-button detection. A native app is required for hardware button triggers; you can separately enable your phone&apos;s built-in Emergency SOS in device settings.
+                  </p>
+                </div>
+              </div>
 
               <DemoControlPanel
                 token={sg.session.token}

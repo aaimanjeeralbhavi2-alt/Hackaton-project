@@ -14,5 +14,20 @@
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Send SOS",
+      "short_name": "Send SOS",
+      "description": "Launch SAFEguard and start 5-second SOS countdown",
+      "url": "/?action=sos",
+      "icons": [
+        {
+          "src": "/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
   ]
 }
