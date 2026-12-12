@@ -1,0 +1,250 @@
+import { useState } from 'react';
+import {
+  AlertOctagon,
+  Battery,
+  CheckCircle2,
+  Clock,
+  Navigation,
+  Radio,
+  ShieldAlert,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
+import LiveMap from './LiveMap';
+import { formatEta, formatTimeAgo } from '../lib/telemetry';
+
+export default function ResponderView({
+  account,
+  alerts = [],
+  incidents = [],
+  journeys = [],
+  isOffline,
+  onAction,
+}) {
+  const [selectedAlertId, setSelectedAlertId] = useState(null);
+
+  const openAlerts = alerts.filter((a) => a.status !== 'resolved' && a.status !== 'cancelled');
+  const selectedAlert =
+    alerts.find((a) => a.id === selectedAlertId) || openAlerts[0] || alerts[0] || null;
+
+  const selectedIncident = selectedAlert?.incidentId
+    ? incidents.find((i) => i.id === selectedAlert.incidentId)
+    : null;
+
+  const mapMarkers = openAlerts
+    .filter((a) => a.location)
+    .map((a) => ({
+      id: a.id,
+      label: `${a.userName} (${a.status.toUpperCase()})`,
+      location: a.location,
+      color: a.underDuress ? '#F59E0B' : '#EF4444',
+    }));
+
+  const responderMarkers = account?.responderLocation
+    ? [{ id: account.id, label: `You (${account.name})`, location: account.responderLocation }]
+    : [];
+
+  return (
+    <div className="space-y-5">
+      {/* Header summary */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="glass-card rounded-2xl p-3.5">
+          <div className="text-xs text-slate-400">Active Alerts</div>
+          <div className="text-2xl font-bold text-red-400 mt-0.5">{openAlerts.length}</div>
+        </div>
+        <div className="glass-card rounded-2xl p-3.5">
+          <div className="text-xs text-slate-400">Open Incidents</div>
+          <div className="text-2xl font-bold text-amber-400 mt-0.5">
+            {incidents.filter((i) => i.status === 'open').length}
+          </div>
+        </div>
+        <div className="glass-card rounded-2xl p-3.5 col-span-2 sm:col-span-1">
+          <div className="text-xs text-slate-400">Follow Me Shares</div>
+          <div className="text-2xl font-bold text-blue-400 mt-0.5">{journeys.length}</div>
+        </div>
+      </div>
+
+      {/* Incident Map */}
+      <div className="glass-card rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold flex items-center gap-2">
+            <Radio className="w-4 h-4 text-red-400" />
+            Authorized Incident Map
+          </h2>
+          {selectedIncident && selectedIncident.memberCount > 1 && (
+            <span className="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-semibold flex items-center gap-1">
+              <Users className="w-3.5 h-3.5" />
+              Grouped Incident ({selectedIncident.memberCount} authorized)
+            </span>
+          )}
+        </div>
+
+        <LiveMap
+          markers={mapMarkers}
+          trail={selectedAlert?.trail || []}
+          incidentPoint={selectedIncident?.representativePoint || null}
+          responderMarkers={responderMarkers}
+          isOffline={isOffline}
+        />
+      </div>
+
+      {/* Alert List & Detail */}
+      {alerts.length === 0 ? (
+        <div className="glass-card rounded-2xl p-8 text-center space-y-2">
+          <ShieldCheck className="w-10 h-10 text-emerald-400 mx-auto" />
+          <div className="font-semibold text-slate-200">No Authorized Alerts</div>
+          <p className="text-xs text-slate-400 max-w-sm mx-auto">
+            You will only see alerts from users who listed you as a trusted contact (and secondary alerts only after escalation).
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Alert List */}
+          <div className="space-y-2.5">
+            <h3 className="text-sm font-semibold text-slate-300">Incoming Alerts</h3>
+            {alerts.map((a) => {
+              const myResp = a.responderStatuses?.find((r) => r.responderId === account?.id);
+              const isSelected = selectedAlert?.id === a.id;
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => setSelectedAlertId(a.id)}
+                  className={`w-full text-left p-4 rounded-2xl border transition ${
+                    isSelected
+                      ? 'bg-slate-800/90 border-blue-500'
+                      : 'bg-slate-900/70 border-slate-700/60 hover:border-slate-600'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-white">{a.userName}</span>
+                      {a.isTest && (
+                        <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[10px] font-bold">
+                          TEST
+                        </span>
+                      )}
+                      {a.underDuress && (
+                        <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold animate-pulse">
+                          UNDER DURESS
+                        </span>
+                      )}
+                      {a.escalatedAt && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-semibold">
+                          ESCALATED
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-xs uppercase font-bold text-slate-300">{a.status}</span>
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                    <span>Triggered {formatTimeAgo(a.activatedAt || a.createdAt)}</span>
+                    {myResp?.distanceMeters !== null && myResp?.distanceMeters !== undefined && (
+                      <span className="text-blue-300">
+                        {myResp.distanceMeters}m • {formatEta(myResp.etaSeconds)}
+                      </span>
+                    )}
+                    {a.battery?.level !== null && a.battery?.level !== undefined && (
+                      <span className="inline-flex items-center gap-1">
+                        <Battery className="w-3.5 h-3.5" /> {a.battery.level}% ({a.battery.source})
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Selected Alert Detail */}
+          {selectedAlert && (
+            <div className="glass-card rounded-2xl p-4 sm:p-5 space-y-4 h-fit">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs text-slate-400">Alert Detail</div>
+                  <h3 className="text-lg font-bold">{selectedAlert.userName}</h3>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-semibold uppercase">
+                  {selectedAlert.status}
+                </span>
+              </div>
+
+              {selectedAlert.underDuress && (
+                <div className="p-3 rounded-xl bg-red-600/25 border border-red-500 text-xs text-red-100 flex items-center gap-2 font-semibold">
+                  <AlertOctagon className="w-5 h-5 text-red-400 shrink-0" />
+                  User entered their Duress PIN! Their screen appears stopped, but live tracking remains active.
+                </div>
+              )}
+
+              {!selectedAlert.sharingActive && (
+                <div className="p-3 rounded-xl bg-slate-800 border border-slate-700 text-xs text-slate-300">
+                  Live location sharing has stopped for this alert.
+                </div>
+              )}
+
+              {/* Actions */}
+              {selectedAlert.status !== 'resolved' && selectedAlert.status !== 'cancelled' && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    disabled={selectedAlert.status !== 'active'}
+                    onClick={() => onAction(selectedAlert.id, 'acknowledge')}
+                    className="px-3 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                  >
+                    <ShieldAlert className="w-4 h-4" /> Acknowledge
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedAlert.status === 'en_route'}
+                    onClick={() => onAction(selectedAlert.id, 'en_route')}
+                    className="px-3 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                  >
+                    <Navigation className="w-4 h-4" /> En Route
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onAction(selectedAlert.id, 'resolve')}
+                    className="px-3 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                  >
+                    <CheckCircle2 className="w-4 h-4" /> Resolve
+                  </button>
+                </div>
+              )}
+
+              {/* Responder Statuses & ETA */}
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-slate-300">Responder Coordination</div>
+                {selectedAlert.responderStatuses?.map((r) => (
+                  <div
+                    key={r.responderId}
+                    className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-slate-900/80 border border-slate-800"
+                  >
+                    <div>
+                      <span className="font-medium text-slate-200">{r.name}</span>{' '}
+                      <span className="text-slate-500">({r.tier})</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="uppercase font-semibold text-blue-300">{r.status}</span>
+                      {r.distanceMeters !== null && (
+                        <div className="text-[11px] text-slate-400">
+                          {r.distanceMeters}m • {formatEta(r.etaSeconds)}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {selectedAlert.escalatedAt && (
+                <div className="text-xs text-amber-300 flex items-center gap-1.5">
+                  <Clock className="w-4 h-4" />
+                  Escalated at {new Date(selectedAlert.escalatedAt).toLocaleTimeString()}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

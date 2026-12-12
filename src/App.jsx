@@ -1,0 +1,884 @@
+import { useEffect, useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  AlertTriangle,
+  Battery,
+  CheckCircle2,
+  Clock,
+  Compass,
+  EyeOff,
+  FlaskConical,
+  History,
+  Home,
+  Lock,
+  LogOut,
+  MapPin,
+  PhoneCall,
+  Radio,
+  Settings,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Sliders,
+  UserCheck,
+  Users,
+  Wifi,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { useSafeguard } from './hooks/useSafeguard';
+import { apiRequest } from './lib/api';
+import { formatEta, formatTimeAgo } from './lib/telemetry';
+import SplashScreen from './components/SplashScreen';
+import LiveMap from './components/LiveMap';
+import ContactsView from './components/ContactsView';
+import OfflineBanner from './components/OfflineBanner';
+import JourneyView from './components/JourneyView';
+import ResponderView from './components/ResponderView';
+import DemoControlPanel from './components/DemoControlPanel';
+import {
+  FakeCallOverlay,
+  HoldUntilSafeButton,
+  OnboardingModal,
+  ResolvePinModal,
+} from './components/ProModals';
+
+export default function App() {
+  const sg = useSafeguard();
+  const [showSplash, setShowSplash] = useState(() => {
+    try {
+      return !sessionStorage.getItem('safeguard_splash_seen');
+    } catch {
+      return true;
+    }
+  });
+  const [tab, setTab] = useState('home');
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [fakeCallActive, setFakeCallActive] = useState(false);
+  const [fakeCallDelaySec, setFakeCallDelaySec] = useState(0);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [newPin, setNewPin] = useState('1234');
+  const [newDuressPin, setNewDuressPin] = useState('9999');
+  const [settingsMsg, setSettingsMsg] = useState('');
+
+  const account = sg.snapshot?.account || sg.session?.account || null;
+  const isResponder = account?.role === 'responder';
+
+  // Open onboarding once for user accounts that haven't completed it
+  useEffect(() => {
+    if (account && account.role === 'user' && account.onboardingDone === false) {
+      setOnboardingOpen(true);
+    }
+  }, [account?.id, account?.role, account?.onboardingDone]);
+
+  // Switch default tab when signing in as responder
+  useEffect(() => {
+    if (isResponder) setTab('responder');
+    else setTab('home');
+  }, [isResponder]);
+
+  const finishSplash = () => {
+    setShowSplash(false);
+    try {
+      sessionStorage.setItem('safeguard_splash_seen', '1');
+    } catch {}
+  };
+
+  const completeOnboarding = async () => {
+    setOnboardingOpen(false);
+    if (sg.session?.token) {
+      try {
+        await apiRequest('/api/account/settings', {
+          method: 'PATCH',
+          token: sg.session.token,
+          simulateOffline: sg.simulateOffline,
+          body: { onboardingDone: true },
+        });
+        sg.refreshSnapshot();
+      } catch {}
+    }
+  };
+
+  const scheduleFakeCall = (delaySec = 0) => {
+    if (delaySec <= 0) {
+      setFakeCallActive(true);
+      return;
+    }
+    setFakeCallDelaySec(delaySec);
+    setTimeout(() => {
+      setFakeCallDelaySec(0);
+      setFakeCallActive(true);
+    }, delaySec * 1000);
+  };
+
+  const savePins = async (e) => {
+    e.preventDefault();
+    setSettingsMsg('');
+    try {
+      await apiRequest('/api/account/settings', {
+        method: 'PATCH',
+        token: sg.session.token,
+        simulateOffline: sg.simulateOffline,
+        body: { pin: newPin, duressPin: newDuressPin },
+      });
+      await sg.refreshSnapshot();
+      setSettingsMsg('Safety PIN & Duress PIN updated.');
+    } catch (err) {
+      setSettingsMsg(err.message);
+    }
+  };
+
+  // Readiness checklist (5B.7)
+  const readiness = useMemo(() => {
+    const contactsCount = sg.snapshot?.contacts?.length || 0;
+    const hasPin = Boolean(account?.hasPin);
+    const hasGps = sg.gpsPermission === 'granted' || sg.gpsMode === 'simulated';
+    const hasTestRun = Boolean(
+      sg.snapshot?.history?.some((h) => h.type === 'test_sos')
+    );
+    return { contactsCount, hasPin, hasGps, hasTestRun };
+  }, [sg.snapshot?.contacts, sg.snapshot?.history, account?.hasPin, sg.gpsPermission, sg.gpsMode]);
+
+  if (showSplash) {
+    return <SplashScreen onDone={finishSplash} />;
+  }
+
+  // Sign-In Screen
+  if (!sg.session) {
+    return (
+      <div className="min-h-screen bg-[#070B19] text-slate-100 flex flex-col items-center justify-center p-4">
+        <div className="w-full max-w-md glass-card rounded-3xl p-6 space-y-6">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-blue-500/20 border border-blue-400/40 flex items-center justify-center">
+              <Shield className="w-7 h-7 text-blue-400" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">
+                SAFE<span className="text-blue-400">guard</span>
+              </h1>
+              <p className="text-xs text-slate-400">Emergency Coordination PWA (Demo)</p>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
+            All dispatch, phone numbers, and SMS fallbacks in this app are <strong>SIMULATED</strong>. Never use for real emergencies.
+          </div>
+
+          {sg.error && (
+            <div role="alert" className="p-3 rounded-xl bg-red-500/20 border border-red-500/40 text-xs text-red-200">
+              {sg.error}
+            </div>
+          )}
+
+          <div className="space-y-2.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Choose Demo Account (per-tab session)
+            </div>
+            {sg.accounts.map((acc) => (
+              <button
+                key={acc.id}
+                type="button"
+                onClick={() => sg.signIn(acc.id)}
+                className="w-full p-3.5 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 flex items-center justify-between transition text-left"
+              >
+                <div>
+                  <div className="font-semibold text-white">{acc.name}</div>
+                  <div className="text-xs text-slate-400">{acc.phone}</div>
+                </div>
+                <span
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase ${
+                    acc.role === 'responder'
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
+                  }`}
+                >
+                  {acc.role}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const navItems = isResponder
+    ? [
+        { id: 'responder', label: 'Alerts', icon: Radio },
+        { id: 'history', label: 'History', icon: History },
+        { id: 'demo', label: 'Demo', icon: Sliders },
+      ]
+    : [
+        { id: 'home', label: 'Home', icon: Home },
+        { id: 'map', label: 'Location', icon: MapPin },
+        { id: 'journey', label: 'Journey', icon: Compass },
+        { id: 'contacts', label: 'Contacts', icon: Users },
+        { id: 'history', label: 'History', icon: History },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ];
+
+  const myContacts = sg.snapshot?.contacts || [];
+  const activeAlert = sg.myActiveAlert;
+
+  // 5B.3 Silent SOS plain screen when activeAlert?.isSilent
+  const isSilentActive = Boolean(activeAlert?.isSilent);
+
+  return (
+    <div className="min-h-screen bg-[#070B19] text-slate-100 flex flex-col md:flex-row">
+      {/* Desktop Sidebar */}
+      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-slate-800 bg-slate-950/70 p-4 justify-between">
+        <div className="space-y-6">
+          <div className="flex items-center gap-2.5 px-2">
+            <Shield className="w-7 h-7 text-blue-400" />
+            <div>
+              <div className="font-bold text-lg leading-none">
+                SAFE<span className="text-blue-400">guard</span>
+              </div>
+              <div className="text-[11px] text-slate-400 mt-0.5">{account?.name}</div>
+            </div>
+          </div>
+
+          <nav className="space-y-1" aria-label="Primary navigation">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium transition ${
+                    active
+                      ? 'bg-blue-600/20 text-blue-300 border border-blue-500/40'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <button
+          type="button"
+          onClick={sg.signOut}
+          className="w-full flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-sm text-slate-400 hover:text-red-300 hover:bg-slate-900"
+        >
+          <LogOut className="w-4 h-4" />
+          Switch Account
+        </button>
+      </aside>
+
+      {/* Main Content */}
+      <div className="flex-1 md:pl-64 pb-24 md:pb-8">
+        {/* Top Status Header */}
+        <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#070B19]/90 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Shield className="w-5 h-5 text-blue-400 md:hidden shrink-0" />
+            <div className="truncate">
+              <div className="text-sm font-semibold truncate">{account?.name}</div>
+              <div className="text-[11px] text-slate-400 uppercase">{account?.role}</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                sg.isOffline
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                  : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+              }`}
+            >
+              {sg.isOffline ? <WifiOff className="w-3.5 h-3.5" /> : <Wifi className="w-3.5 h-3.5" />}
+              {sg.isOffline ? 'Offline' : 'Live'}
+            </span>
+
+            <button
+              type="button"
+              onClick={sg.signOut}
+              aria-label="Switch account"
+              className="md:hidden px-3 py-2 rounded-xl bg-slate-800 text-xs text-slate-300 min-h-[40px]"
+            >
+              Switch
+            </button>
+          </div>
+        </header>
+
+        <main className="max-w-4xl mx-auto p-4 space-y-4">
+          {/* 5C: Always show whether location is being shared, with whom, and a way to stop */}
+          {!isResponder && (
+            <div
+              className={`rounded-2xl px-4 py-3 border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                activeAlert?.sharingActive
+                  ? isSilentActive
+                    ? 'bg-slate-900 border-slate-700 text-slate-300'
+                    : 'bg-red-950/60 border-red-500/50 text-red-100'
+                  : sg.myActiveJourney
+                    ? 'bg-blue-950/50 border-blue-500/40 text-blue-100'
+                    : 'bg-slate-900/60 border-slate-800 text-slate-400'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 shrink-0" />
+                {activeAlert?.sharingActive ? (
+                  isSilentActive ? (
+                    <span>Background sync active (Silent mode)</span>
+                  ) : (
+                    <span>
+                      <strong>LIVE LOCATION SHARED</strong> with{' '}
+                      {activeAlert.escalatedAt ? 'Primary & Secondary' : 'Primary'} trusted contacts
+                    </span>
+                  )
+                ) : sg.myActiveJourney ? (
+                  <span>
+                    Journey monitoring active for <strong>{sg.myActiveJourney.destination}</strong>
+                  </span>
+                ) : (
+                  <span>Location is private (not shared until SOS or Journey starts)</span>
+                )}
+              </div>
+
+              {activeAlert?.sharingActive && (
+                <button
+                  type="button"
+                  onClick={() => sg.stopSharing(activeAlert.id)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold min-h-[36px]"
+                >
+                  Stop Sharing
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* E1 Offline Safety Mode Banner */}
+          {!isResponder && (
+            <OfflineBanner
+              isOffline={sg.isOffline}
+              userName={account?.name}
+              lastValidLocation={sg.lastValidLocation}
+              contacts={myContacts}
+              offlineQueue={sg.offlineQueue}
+              onUpdateSmsStatus={sg.updateOfflineSmsStatus}
+            />
+          )}
+
+          {/* GPS Permission Denied / Lost Banner */}
+          {!isResponder && (sg.gpsStatus === 'denied' || sg.gpsStatus === 'lost') && (
+            <div className="rounded-2xl p-3.5 bg-amber-500/15 border border-amber-500/40 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  {sg.gpsStatus === 'denied'
+                    ? 'GPS permission denied. Using last valid coordinates or switch to Hubballi Simulated Route.'
+                    : 'GPS signal lost. Retaining last known valid coordinates.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  sg.setGpsMode('simulated');
+                  sg.setSimulateGpsLoss(false);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-semibold min-h-[36px]"
+              >
+                Use Simulated Route
+              </button>
+            </div>
+          )}
+
+          {/* 5-Second Countdown Overlay (F1) */}
+          <AnimatePresence>
+            {sg.countdown && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#070B19]/95 p-6 text-center"
+              >
+                {sg.countdown.options?.isSilent ? (
+                  <div className="space-y-4 max-w-xs">
+                    <div className="text-sm text-slate-400">Preparing discreet check...</div>
+                    <div className="text-4xl font-mono text-slate-200">{sg.countdown.secondsLeft}</div>
+                    <button
+                      type="button"
+                      onClick={sg.cancelSosCountdown}
+                      className="w-full py-4 rounded-2xl bg-slate-800 text-white font-semibold"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-6 max-w-sm w-full">
+                    <div className="text-sm font-semibold uppercase tracking-widest text-red-400">
+                      {sg.countdown.options?.isTest ? 'TEST SOS COUNTDOWN' : 'EMERGENCY SOS COUNTDOWN'}
+                    </div>
+                    <div className="w-36 h-36 mx-auto rounded-full bg-red-600/20 border-4 border-red-500 flex items-center justify-center text-6xl font-bold font-mono text-white shadow-[0_0_50px_rgba(239,68,68,0.45)]">
+                      {sg.countdown.secondsLeft}
+                    </div>
+                    <p className="text-sm text-slate-300">
+                      Nothing has been sent yet. Tap Cancel to abort immediately.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={sg.cancelSosCountdown}
+                      className="w-full py-5 rounded-2xl bg-slate-100 hover:bg-white text-slate-950 text-xl font-bold shadow-xl"
+                    >
+                      CANCEL SOS
+                    </button>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* --- USER TABS --- */}
+          {!isResponder && tab === 'home' && (
+            <div className="space-y-5">
+              {/* Active Alert Card (or plain Silent SOS card) */}
+              {activeAlert && (
+                <div
+                  className={`rounded-3xl p-5 space-y-4 ${
+                    isSilentActive ? 'glass-card' : 'glass-card-danger'
+                  }`}
+                >
+                  {isSilentActive ? (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium text-slate-300 flex items-center gap-2">
+                          <EyeOff className="w-4 h-4 text-slate-400" />
+                          Weather &amp; Transit Sync
+                        </span>
+                        <span className="text-xs text-slate-500">Active</span>
+                      </div>
+                      <p className="text-xs text-slate-400">
+                        Discreet Silent SOS is active and sharing telemetry with your trusted responders.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setPinModalOpen(true)}
+                        className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold"
+                      >
+                        End Discreet Mode (PIN)
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <ShieldAlert className="w-6 h-6 text-red-400 animate-pulse" />
+                          <div>
+                            <h2 className="text-lg font-bold text-white">
+                              {activeAlert.isTest ? 'TEST SOS ACTIVE' : 'SOS ALERT ACTIVE'}
+                            </h2>
+                            <div className="text-xs text-red-200">
+                              Status: <strong className="uppercase">{activeAlert.status}</strong>
+                              {activeAlert.escalatedAt && ' • ESCALATED TO SECONDARY'}
+                            </div>
+                          </div>
+                        </div>
+
+                        {activeAlert.isTest && (
+                          <span className="px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 text-xs font-bold">
+                            TEST MODE (NO ESCALATION)
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Responder statuses with distance & ETA estimate */}
+                      <div className="space-y-2">
+                        <div className="text-xs font-semibold text-slate-200">Responder Status</div>
+                        {activeAlert.responderStatuses?.length ? (
+                          activeAlert.responderStatuses.map((r) => (
+                            <div
+                              key={r.responderId}
+                              className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/60 border border-slate-700/60 text-xs"
+                            >
+                              <div>
+                                <span className="font-semibold text-white">{r.name}</span>{' '}
+                                <span className="text-slate-400">({r.tier})</span>
+                              </div>
+                              <div className="text-right">
+                                <span className="uppercase font-bold text-blue-300">{r.status}</span>
+                                {r.distanceMeters !== null && (
+                                  <div className="text-[11px] text-slate-400">
+                                    {r.distanceMeters}m • {formatEta(r.etaSeconds)}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          ))
+                        ) : (
+                          <div className="text-xs text-amber-200">
+                            No trusted responders assigned to this account.
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {activeAlert.sharingActive && (
+                          <button
+                            type="button"
+                            onClick={() => sg.stopSharing(activeAlert.id)}
+                            className="py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold"
+                          >
+                            Stop Sharing Location
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setPinModalOpen(true)}
+                          className="py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center justify-center gap-2"
+                        >
+                          <CheckCircle2 className="w-4 h-4" /> I Am Safe
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* Primary SOS Button */}
+              {!activeAlert && (
+                <div className="glass-card rounded-3xl p-6 flex flex-col items-center text-center space-y-5">
+                  {myContacts.length === 0 && (
+                    <div className="w-full p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-200">
+                      Warning: No trusted contacts assigned yet. SOS will still record an alert, but nobody is assigned to receive it.
+                    </div>
+                  )}
+
+                  <div className="relative flex items-center justify-center py-2">
+                    <motion.div
+                      animate={{ scale: [1, 1.18, 1], opacity: [0.45, 0.12, 0.45] }}
+                      transition={{ duration: 2.2, repeat: Infinity }}
+                      className="absolute w-48 h-48 rounded-full bg-red-500/30"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => sg.startSosCountdown({ isTest: false, isSilent: false })}
+                      aria-label="Trigger Emergency SOS"
+                      className="relative w-44 h-44 rounded-full bg-gradient-to-b from-red-500 to-red-700 hover:from-red-400 hover:to-red-600 active:scale-95 transition shadow-[0_0_45px_rgba(239,68,68,0.5)] border-4 border-red-300/40 flex flex-col items-center justify-center text-white"
+                    >
+                      <span className="text-4xl font-black tracking-wider">SOS</span>
+                      <span className="text-xs font-medium text-red-100 mt-1">Tap for 5s countdown</span>
+                    </button>
+                  </div>
+
+                  {/* Pro Actions Row */}
+                  <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <HoldUntilSafeButton
+                      onTriggerSos={(opts) => sg.dispatchSosNow(opts)}
+                      expectedPin="1234"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => sg.startSosCountdown({ isSilent: true })}
+                      className="w-full py-3.5 px-4 rounded-2xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-sm flex items-center justify-center gap-2"
+                    >
+                      <EyeOff className="w-4 h-4 text-slate-400" />
+                      Silent SOS (Discreet)
+                    </button>
+                  </div>
+
+                  <div className="w-full grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => scheduleFakeCall(0)}
+                      className="py-3 px-3 rounded-xl bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5"
+                    >
+                      <PhoneCall className="w-4 h-4 text-emerald-400" />
+                      {fakeCallDelaySec ? `Fake Call (${fakeCallDelaySec}s)` : 'Fake Call Now'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => sg.startSosCountdown({ isTest: true })}
+                      className="py-3 px-3 rounded-xl bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-cyan-300 flex items-center justify-center gap-1.5"
+                    >
+                      <FlaskConical className="w-4 h-4" />
+                      Run Test Mode SOS
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 5B.7 Safety Readiness Card */}
+              <div className="glass-card rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                    Safety Readiness
+                  </h3>
+                  <span className="text-xs text-slate-400">
+                    {[readiness.contactsCount > 0, readiness.hasGps, readiness.hasPin, readiness.hasTestRun].filter(Boolean).length}/4 ready
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-900/70">
+                    <CheckCircle2 className={`w-4 h-4 ${readiness.contactsCount > 0 ? 'text-emerald-400' : 'text-slate-600'}`} />
+                    <span>Trusted contacts ({readiness.contactsCount})</span>
+                  </div>
+                  <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-900/70">
+                    <CheckCircle2 className={`w-4 h-4 ${readiness.hasGps ? 'text-emerald-400' : 'text-slate-600'}`} />
+                    <span>Location ({sg.gpsMode === 'simulated' ? 'Simulated Route' : 'Real GPS'})</span>
+                  </div>
+                  <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-900/70">
+                    <CheckCircle2 className={`w-4 h-4 ${readiness.hasPin ? 'text-emerald-400' : 'text-slate-600'}`} />
+                    <span>Safety &amp; Duress PIN set</span>
+                  </div>
+                  <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-900/70">
+                    <CheckCircle2 className={`w-4 h-4 ${readiness.hasTestRun ? 'text-emerald-400' : 'text-slate-600'}`} />
+                    <span>Practice Test SOS run</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!isResponder && tab === 'map' && (
+            <div className="glass-card rounded-2xl p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-semibold flex items-center gap-2">
+                  <MapPin className="w-5 h-5 text-blue-400" /> Live Location &amp; Telemetry
+                </h2>
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700">
+                    <Battery className="w-3.5 h-3.5 text-emerald-400" />
+                    {sg.battery.level !== null ? `${sg.battery.level}% (${sg.battery.source})` : 'Unavailable'}
+                  </span>
+                </div>
+              </div>
+
+              <LiveMap
+                markers={[
+                  {
+                    id: account.id,
+                    label: `${account.name} (You)`,
+                    location: sg.lastValidLocation,
+                    color: activeAlert ? '#EF4444' : '#3B82F6',
+                  },
+                ]}
+                trail={activeAlert?.trail || sg.myActiveJourney?.route || []}
+                isOffline={sg.isOffline}
+              />
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={sg.requestRealGps}
+                  className={`px-4 py-2.5 rounded-xl text-xs font-semibold border ${
+                    sg.gpsMode === 'real'
+                      ? 'bg-blue-600 border-blue-400 text-white'
+                      : 'bg-slate-900 border-slate-700 text-slate-300'
+                  }`}
+                >
+                  Use Real GPS (watchPosition)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sg.setGpsMode('simulated');
+                    sg.setSimulateGpsLoss(false);
+                  }}
+                  className={`px-4 py-2.5 rounded-xl text-xs font-semibold border ${
+                    sg.gpsMode === 'simulated'
+                      ? 'bg-amber-600/30 border-amber-400 text-amber-200'
+                      : 'bg-slate-900 border-slate-700 text-slate-300'
+                  }`}
+                >
+                  Use Hubballi Simulated Route
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!isResponder && tab === 'journey' && (
+            <JourneyView
+              activeJourney={sg.myActiveJourney}
+              contacts={myContacts}
+              token={sg.session.token}
+              simulateOffline={sg.simulateOffline}
+              journeyNearDestination={sg.journeyNearDestination}
+              onUpdated={sg.refreshSnapshot}
+            />
+          )}
+
+          {!isResponder && tab === 'contacts' && (
+            <ContactsView
+              contacts={myContacts}
+              token={sg.session.token}
+              simulateOffline={sg.simulateOffline}
+              onUpdated={sg.refreshSnapshot}
+            />
+          )}
+
+          {tab === 'history' && (
+            <div className="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
+              <h2 className="text-lg font-semibold flex items-center gap-2">
+                <History className="w-5 h-5 text-blue-400" /> Activity History
+              </h2>
+              {!sg.snapshot?.history?.length ? (
+                <div className="text-sm text-slate-400 py-6 text-center">
+                  No events recorded yet.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {sg.snapshot.history.map((h) => (
+                    <div
+                      key={h.id}
+                      className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-start justify-between gap-3 text-xs"
+                    >
+                      <div>
+                        <div className="font-semibold text-slate-200">{h.summary}</div>
+                        <div className="text-slate-400 mt-0.5">
+                          {new Date(h.timestamp).toLocaleString()}
+                          {h.location?.lat ? ` • ${h.location.lat.toFixed(4)}, ${h.location.lng.toFixed(4)}` : ''}
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 uppercase text-[10px] shrink-0">
+                        {h.type.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {!isResponder && tab === 'settings' && (
+            <div className="space-y-4">
+              <form onSubmit={savePins} className="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+                <h2 className="text-lg font-semibold flex items-center gap-2">
+                  <Lock className="w-5 h-5 text-blue-400" /> Safety PIN &amp; Duress PIN
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Your normal PIN (default <code className="text-slate-200">1234</code>) ends an active SOS. Your Duress PIN (default <code className="text-slate-200">9999</code>) appears to stop the alert on your screen while keeping live tracking active and flagging responders.
+                </p>
+                {settingsMsg && (
+                  <div className="p-2.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-xs text-blue-200">
+                    {settingsMsg}
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-xs text-slate-300 space-y-1">
+                    <span>Normal PIN (4 digits)</span>
+                    <input
+                      type="text"
+                      maxLength={4}
+                      value={newPin}
+                      onChange={(e) => setNewPin(e.target.value)}
+                      className="w-full min-h-[48px] px-3 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono"
+                    />
+                  </label>
+                  <label className="text-xs text-slate-300 space-y-1">
+                    <span>Duress PIN (4 digits)</span>
+                    <input
+                      type="text"
+                      maxLength={4}
+                      value={newDuressPin}
+                      onChange={(e) => setNewDuressPin(e.target.value)}
+                      className="w-full min-h-[48px] px-3 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono"
+                    />
+                  </label>
+                </div>
+                <button
+                  type="submit"
+                  className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold"
+                >
+                  Save PINs
+                </button>
+              </form>
+
+              <DemoControlPanel
+                token={sg.session.token}
+                config={sg.snapshot?.config}
+                activeJourney={sg.myActiveJourney}
+                simulateOffline={sg.simulateOffline}
+                setSimulateOffline={sg.setSimulateOffline}
+                simulateGpsLoss={sg.simulateGpsLoss}
+                setSimulateGpsLoss={sg.setSimulateGpsLoss}
+                gpsMode={sg.gpsMode}
+                setGpsMode={sg.setGpsMode}
+                onUpdated={sg.refreshSnapshot}
+              />
+            </div>
+          )}
+
+          {/* --- RESPONDER TABS --- */}
+          {isResponder && tab === 'responder' && (
+            <ResponderView
+              account={account}
+              alerts={sg.snapshot?.alerts || []}
+              incidents={sg.snapshot?.incidents || []}
+              journeys={sg.snapshot?.journeys || []}
+              isOffline={sg.isOffline}
+              onAction={sg.responderAction}
+            />
+          )}
+
+          {isResponder && tab === 'demo' && (
+            <DemoControlPanel
+              token={sg.session.token}
+              config={sg.snapshot?.config}
+              activeJourney={null}
+              simulateOffline={sg.simulateOffline}
+              setSimulateOffline={sg.setSimulateOffline}
+              simulateGpsLoss={sg.simulateGpsLoss}
+              setSimulateGpsLoss={sg.setSimulateGpsLoss}
+              gpsMode={sg.gpsMode}
+              setGpsMode={sg.setGpsMode}
+              onUpdated={sg.refreshSnapshot}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-lg border-t border-slate-800 flex items-center justify-around px-1 py-1"
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`flex flex-col items-center justify-center px-2 py-1.5 rounded-xl text-[11px] font-medium min-w-[52px] ${
+                active ? 'text-blue-400' : 'text-slate-400'
+              }`}
+            >
+              <Icon className="w-5 h-5 mb-0.5" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Modals */}
+      <ResolvePinModal
+        isOpen={pinModalOpen}
+        onClose={() => setPinModalOpen(false)}
+        hasPin={Boolean(account?.hasPin && !activeAlert?.isTest)}
+        onSubmit={(pin) => sg.resolveAlert(activeAlert.id, pin)}
+      />
+
+      <FakeCallOverlay
+        active={fakeCallActive}
+        callerName="Mom"
+        onClose={() => setFakeCallActive(false)}
+      />
+
+      <OnboardingModal
+        isOpen={onboardingOpen}
+        onComplete={completeOnboarding}
+        onRequestGps={sg.requestRealGps}
+      />
+    </div>
+  );
+}
