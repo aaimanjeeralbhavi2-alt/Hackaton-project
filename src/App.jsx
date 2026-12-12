@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   AlertTriangle,
@@ -29,7 +29,8 @@ import {
 } from 'lucide-react';
 import { useSafeguard } from './hooks/useSafeguard';
 import { useQuickTriggers } from './hooks/useQuickTriggers';
-import { apiRequest } from './lib/api';
+import { useAccidentDetection } from './hooks/useAccidentDetection';
+import { apiRequest, getOfflineQueue, saveOfflineQueue } from './lib/api';
 import { formatEta, formatTimeAgo } from './lib/telemetry';
 import SplashScreen from './components/SplashScreen';
 import LiveMap from './components/LiveMap';
@@ -39,6 +40,7 @@ import JourneyView from './components/JourneyView';
 import ResponderView from './components/ResponderView';
 import DemoControlPanel from './components/DemoControlPanel';
 import QuickCallBar from './components/QuickCallBar';
+import { AreYouOkOverlay, BystanderOfflineScreen } from './components/AccidentOverlays';
 import {
   FakeCallOverlay,
   HoldUntilSafeButton,
@@ -64,10 +66,126 @@ export default function App() {
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [newPin, setNewPin] = useState('1234');
   const [newDuressPin, setNewDuressPin] = useState('9999');
+  const [bloodGroup, setBloodGroup] = useState('');
+  const [medicalNotes, setMedicalNotes] = useState('');
   const [settingsMsg, setSettingsMsg] = useState('');
+
+  // Possible accident 15s countdown + no-internet bystander screen
+  const [accidentState, setAccidentState] = useState(null); // { secondsLeft, clientAlertId, serverAlertId }
+  const [bystanderActive, setBystanderActive] = useState(false);
+  const accidentTimerRef = useRef(null);
 
   const account = sg.snapshot?.account || sg.session?.account || null;
   const isResponder = account?.role === 'responder';
+
+  useEffect(() => {
+    if (account) {
+      setBloodGroup(account.bloodGroup || '');
+      setMedicalNotes(account.medicalNotes || '');
+    }
+  }, [account?.id, account?.bloodGroup, account?.medicalNotes]);
+
+  const handleAccidentDetected = useCallback(async () => {
+    if (!sg.session?.token || accidentState || sg.myActiveAlert) return;
+    const clientAlertId = `acc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const countdownDeadlineAt = Date.now() + 15000;
+    let serverAlertId = null;
+
+    // Immediately send pending alert + deadline to server so it still fires if phone dies/disconnects
+    try {
+      const res = await apiRequest('/api/alerts', {
+        method: 'POST',
+        token: sg.session.token,
+        simulateOffline: sg.simulateOffline,
+        body: {
+          clientAlertId,
+          status: 'countdown',
+          countdownDeadlineAt,
+          possibleAccident: true,
+          reason: 'Possible accident, user not responding',
+          location: sg.lastValidLocation,
+          battery: sg.battery,
+          weather: sg.weather,
+          source: 'accident_detection',
+        },
+      });
+      serverAlertId = res.alert?.id || null;
+    } catch {
+      // Offline: server unreachable, will queue on expiry & show Bystander Screen
+    }
+
+    let left = 15;
+    setAccidentState({ secondsLeft: left, clientAlertId, serverAlertId });
+    if (accidentTimerRef.current) clearInterval(accidentTimerRef.current);
+    accidentTimerRef.current = setInterval(async () => {
+      left -= 1;
+      if (left <= 0) {
+        clearInterval(accidentTimerRef.current);
+        accidentTimerRef.current = null;
+        setAccidentState(null);
+
+        if (sg.isOffline || !serverAlertId) {
+          // Queue offline without duplicates + show Bystander Screen with alarm
+          const existing = getOfflineQueue(sg.session.account.id);
+          if (!existing.some((q) => q.clientAlertId === clientAlertId)) {
+            const nextQ = [
+              {
+                clientAlertId,
+                location: sg.lastValidLocation,
+                battery: sg.battery,
+                weather: sg.weather,
+                possibleAccident: true,
+                reason: 'Possible accident, user not responding',
+                source: 'accident_detection',
+                createdAt: Date.now(),
+                smsStatus: 'Prepared, not sent',
+              },
+              ...existing,
+            ];
+            saveOfflineQueue(sg.session.account.id, nextQ);
+          }
+          setBystanderActive(true);
+        } else {
+          try {
+            await apiRequest(`/api/alerts/${serverAlertId}/activate`, {
+              method: 'POST',
+              token: sg.session.token,
+              simulateOffline: sg.simulateOffline,
+            });
+            await sg.refreshSnapshot();
+          } catch {
+            setBystanderActive(true);
+          }
+        }
+      } else {
+        setAccidentState((prev) => (prev ? { ...prev, secondsLeft: left } : null));
+      }
+    }, 1000);
+  }, [sg, accidentState]);
+
+  const handleAccidentImOk = useCallback(async () => {
+    if (accidentTimerRef.current) {
+      clearInterval(accidentTimerRef.current);
+      accidentTimerRef.current = null;
+    }
+    const pending = accidentState;
+    setAccidentState(null);
+    if (pending?.serverAlertId && sg.session?.token) {
+      try {
+        await apiRequest(`/api/alerts/${pending.serverAlertId}/cancel`, {
+          method: 'POST',
+          token: sg.session.token,
+          simulateOffline: sg.simulateOffline,
+        });
+        await sg.refreshSnapshot();
+      } catch {}
+    }
+  }, [accidentState, sg]);
+
+  const accidentDetection = useAccidentDetection({
+    enabledForUser: Boolean(account && !isResponder && !sg.myActiveAlert),
+    onImpactAndStillness: handleAccidentDetected,
+  });
 
   const quickTriggers = useQuickTriggers({
     enabledForUser: Boolean(account && !isResponder && !sg.myActiveAlert),
@@ -138,10 +256,10 @@ export default function App() {
         method: 'PATCH',
         token: sg.session.token,
         simulateOffline: sg.simulateOffline,
-        body: { pin: newPin, duressPin: newDuressPin },
+        body: { pin: newPin, duressPin: newDuressPin, bloodGroup, medicalNotes },
       });
       await sg.refreshSnapshot();
-      setSettingsMsg('Safety PIN & Duress PIN updated.');
+      setSettingsMsg('Safety PIN, Duress PIN & Medical Info updated.');
     } catch (err) {
       setSettingsMsg(err.message);
     }
@@ -558,6 +676,20 @@ export default function App() {
                         contacts={myContacts}
                         demoMode={Boolean(sg.snapshot?.config?.demoMode)}
                       />
+
+                      {activeAlert.simulatedDispatch?.length > 0 && (
+                        <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-700/70 space-y-1 text-xs">
+                          <div className="font-semibold text-amber-300">Simulated Emergency Dispatch</div>
+                          {activeAlert.simulatedDispatch.map((d, i) => (
+                            <div key={i} className="flex items-center justify-between text-slate-300">
+                              <span>{d.service}</span>
+                              <span className="text-[11px] text-amber-200">
+                                {d.status} • {new Date(d.timestamp).toLocaleTimeString()}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </>
                   )}
                 </div>
@@ -853,14 +985,76 @@ export default function App() {
                       className="w-full min-h-[48px] px-3 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono"
                     />
                   </label>
+                  <label className="text-xs text-slate-300 space-y-1">
+                    <span>Blood Group (Bystander Screen)</span>
+                    <input
+                      type="text"
+                      value={bloodGroup}
+                      onChange={(e) => setBloodGroup(e.target.value)}
+                      placeholder="e.g. O+"
+                      className="w-full min-h-[48px] px-3 rounded-xl bg-slate-900 border border-slate-700 text-white"
+                    />
+                  </label>
+                  <label className="text-xs text-slate-300 space-y-1">
+                    <span>Medical Notes (Optional)</span>
+                    <input
+                      type="text"
+                      value={medicalNotes}
+                      onChange={(e) => setMedicalNotes(e.target.value)}
+                      placeholder="Allergies, conditions..."
+                      className="w-full min-h-[48px] px-3 rounded-xl bg-slate-900 border border-slate-700 text-white"
+                    />
+                  </label>
                 </div>
                 <button
                   type="submit"
                   className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold"
                 >
-                  Save PINs
+                  Save PINs &amp; Medical Info
                 </button>
               </form>
+
+              {/* Possible Accident Detection (Experimental, Opt-In) */}
+              <div className="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-semibold">Possible Accident Detection (Experimental)</h2>
+                    <p className="text-xs text-slate-400">
+                      Detects ~{accidentDetection.impactG}g impact followed by ~10s stillness, then starts a 15s &ldquo;Are you OK?&rdquo; alarm.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => accidentDetection.toggleAccidentDetection(!accidentDetection.accidentEnabled)}
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold border shrink-0 ${
+                      accidentDetection.accidentEnabled
+                        ? 'bg-emerald-600 border-emerald-400 text-white'
+                        : 'bg-slate-800 border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    {accidentDetection.accidentEnabled ? 'Enabled' : 'Enable'}
+                  </button>
+                </div>
+
+                {accidentDetection.accidentEnabled && (
+                  <label className="flex items-center justify-between gap-3 text-xs text-slate-300">
+                    <span>Impact Threshold ({accidentDetection.impactG}g):</span>
+                    <input
+                      type="range"
+                      min={2}
+                      max={5}
+                      step={0.5}
+                      value={accidentDetection.impactG}
+                      onChange={(e) => accidentDetection.setImpactG(Number(e.target.value))}
+                      className="w-40 accent-blue-500"
+                    />
+                  </label>
+                )}
+
+                <p className="text-xs text-amber-200/90 bg-amber-500/10 border border-amber-500/30 rounded-xl p-3">
+                  Disclosure: Detection works only while the app is open with the screen on, and can miss accidents or give false alarms.
+                </p>
+              </div>
 
               {/* 5D Quick Triggers & Honest Power-Button Disclosure */}
               <div className="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
@@ -930,6 +1124,7 @@ export default function App() {
                 setSimulateGpsLoss={sg.setSimulateGpsLoss}
                 gpsMode={sg.gpsMode}
                 setGpsMode={sg.setGpsMode}
+                onSimulateAccident={accidentDetection.simulateAccident}
                 onUpdated={sg.refreshSnapshot}
               />
             </div>
@@ -1006,6 +1201,19 @@ export default function App() {
         isOpen={onboardingOpen}
         onComplete={completeOnboarding}
         onRequestGps={sg.requestRealGps}
+      />
+
+      <AreYouOkOverlay
+        accidentState={accidentState}
+        onImOk={handleAccidentImOk}
+      />
+
+      <BystanderOfflineScreen
+        active={bystanderActive}
+        account={account}
+        contacts={myContacts}
+        lastValidLocation={sg.lastValidLocation}
+        onDismiss={() => setBystanderActive(false)}
       />
     </div>
   );

@@ -440,4 +440,98 @@ describe('SAFEguard Backend & State Machine', () => {
     assert.equal(liveAlert.underDuress, true);
     assert.equal(liveAlert.sharingActive, true);
   });
+
+  it('accident detection: no response & disconnect during countdown fire SOS + simulated 108/112', async () => {
+    const asha = await signIn('asha');
+    const meera = await signIn('meera');
+
+    // Create pending accident alert with short server-side countdown deadline (phone disconnects after this!)
+    const clientAlertId = 'acc-disconnect-1';
+    const created = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({
+        clientAlertId,
+        status: 'countdown',
+        countdownDeadlineAt: Date.now() + 80,
+        possibleAccident: true,
+        reason: 'Possible accident, user not responding',
+        location: { lat: 15.3647, lng: 75.124, accuracy: 12, source: 'gps' },
+      }),
+    }).then((r) => r.json());
+    assert.equal(created.alert.status, 'countdown');
+
+    //Wait past deadline with zero further client requests (simulating phone dying/disconnecting)
+    await wait(140);
+
+    const meeraSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${meera.token}` },
+    }).then((r) => r.json());
+    assert.equal(meeraSnap.alerts.length, 1);
+    const active = meeraSnap.alerts[0];
+    assert.equal(active.status, 'active');
+    assert.equal(active.possibleAccident, true);
+    assert.equal(active.reason, 'Possible accident, user not responding');
+    assert.equal(active.simulatedDispatch.length, 2);
+    assert.equal(active.simulatedDispatch[0].service, 'Ambulance (108)');
+    assert.equal(active.simulatedDispatch[1].service, 'Emergency (112)');
+
+    // Replaying same clientAlertId creates no duplicate
+    const replay = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ clientAlertId, possibleAccident: true }),
+    }).then((r) => r.json());
+    assert.equal(replay.deduplicated, true);
+    assert.equal(replay.alert.id, active.id);
+  });
+
+  it('accident detection: "I am OK" cancels pending alert and responders see nothing', async () => {
+    const asha = await signIn('asha');
+    const meera = await signIn('meera');
+
+    const created = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({
+        clientAlertId: 'acc-ok-1',
+        status: 'countdown',
+        countdownDeadlineAt: Date.now() + 500,
+        possibleAccident: true,
+        reason: 'Possible accident, user not responding',
+      }),
+    }).then((r) => r.json());
+
+    await fetch(`${baseUrl}/api/alerts/${created.alert.id}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${asha.token}` },
+    });
+
+    await wait(550);
+    const meeraSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${meera.token}` },
+    }).then((r) => r.json());
+    assert.equal(meeraSnap.alerts.length, 0);
+  });
+
+  it('journey lost contact marks responder view "lostContact" with last location', async () => {
+    app.engine.state.config.journeyLostContactSeconds = 0.06;
+    const asha = await signIn('asha');
+    const meera = await signIn('meera');
+
+    await fetch(`${baseUrl}/api/journeys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ destination: 'Home', durationSeconds: 60, optIn: true }),
+    });
+
+    await wait(110);
+
+    const meeraSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${meera.token}` },
+    }).then((r) => r.json());
+    assert.equal(meeraSnap.journeys.length, 1);
+    assert.equal(meeraSnap.journeys[0].lostContact, true);
+    assert.ok(meeraSnap.journeys[0].lastLocation);
+  });
 });

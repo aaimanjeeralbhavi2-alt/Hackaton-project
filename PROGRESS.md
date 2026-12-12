@@ -45,7 +45,17 @@
 - [x] 5B.6: Fake Call (realistic incoming call screen, clearly labeled simulated)
 - [x] 5B.7: Safety readiness card on Home
 - [x] 5B.8: Test mode (practice SOS marked TEST, never escalates)
-- [x] One-time Intro (at most 4s, plays only ONCE on first launch, remembered in `localStorage`, NO skip button, bypassed on SOS shortcut launch)
+- [x] One-time Intro (exactly 3s, plays only ONCE on first launch, remembered in `localStorage`, NO skip button, bypassed on SOS shortcut launch)
+
+## Phase 7: Possible Accident Detection, 108/112 Dispatch & Bystander Offline Screen
+- [x] Opt-in DeviceMotion impact (~3g configurable) + ~10s stillness detection + motion permission
+- [x] Full-screen "Are you OK?" 15s countdown with loud alarm, vibration, and large "I am OK" button
+- [x] Pending accident alert + deadline sent to server immediately (survives phone disconnect/death)
+- [x] "Simulate accident" button in Demo Control Panel running the exact same code path
+- [x] Simulated Ambulance (108) & Emergency (112) dispatch entries with location and time
+- [x] No-Internet Bystander Screen (name, blood group, medical notes, last location, one-tap Call 108/112/contacts, prefilled SMS labeled "Prepared, not sent")
+- [x] Safe Journey "Lost contact" indicator with last location for responders
+- [x] Disclosure in UI & README (works only while app is open with screen on; can miss accidents or give false alarms)
 
 ## Phase 7: Automated Tests & Browser Verification
 - [x] `node:test` suite covering all required scenarios (9/9 passing)

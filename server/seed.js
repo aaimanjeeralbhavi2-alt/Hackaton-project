@@ -27,6 +27,7 @@ export function createSeedState() {
       incidentRadiusMeters: 150,
       incidentWindowSeconds: 120,
       journeyGraceSeconds: 30,
+      journeyLostContactSeconds: 20,
     },
     accounts: [
       {
@@ -36,6 +37,8 @@ export function createSeedState() {
         phone: '+91 90000 10001',
         pin: '1234',
         duressPin: '9999',
+        bloodGroup: 'O+',
+        medicalNotes: 'No known drug allergies',
         onboardingDone: false,
         lastKnownLocation: {
           lat: 15.3647,
@@ -52,6 +55,8 @@ export function createSeedState() {
         phone: '+91 90000 10002',
         pin: '1234',
         duressPin: '9999',
+        bloodGroup: 'B+',
+        medicalNotes: 'Asthma inhaler in bag',
         onboardingDone: false,
         lastKnownLocation: {
           lat: 15.3651,

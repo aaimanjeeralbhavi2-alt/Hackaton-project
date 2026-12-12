@@ -16,6 +16,7 @@ SAFEguard is a mobile-first, installable Progressive Web App (PWA) designed for 
   - Close ones & emergency numbers (`112` India) with one-tap `tel:` call from Home and Active Alert, always asking confirmation first and simulating `112` calls in Demo Mode.
   - Non-blocking Open-Meteo weather (no API key, cached with timestamp, `"Unavailable"` fallback) on Home and Responder alert views, plus an `"Open in Maps"` link for easy tracking while authorized and active.
 - **5B Pro Features**: Hold Until Safe (10s PIN on release), Safety PIN & Duress PIN (appears stopped to attacker while staying live and flagged `UNDER DURESS` for responders), Silent SOS, Check-in extras (`+10 min`, 100m auto-suggest arrival, share mode), Follow Me, Fake Call (simulated), Safety Readiness Card, and Test Mode SOS (never escalates).
+- **Possible Accident Detection (Experimental, Opt-in)**: Uses `DeviceMotion` (~3g configurable impact + ~10s stillness) to show a full-screen `"Are you OK?"` 15s alarm/vibration countdown and immediately sends a pending deadline to the server (so it still fires if the phone dies/disconnects). No response triggers SOS marked `"Possible accident, user not responding"` with clearly `SIMULATED` Ambulance (`108`) and Emergency (`112`) dispatch logs. Offline mode keeps alarming and displays a **Bystander Screen** (name, blood group, medical notes, last location, one-tap `tel:` calls for contacts/108/112, and prefilled SMS labeled `"Prepared, not sent"`). Safe Journey also shows `"Lost contact"` with last location to responders if the phone stops checking in.
 
 ## Setup & Run
 
@@ -64,7 +65,8 @@ Phones require trusted HTTPS for `navigator.geolocation` and Service Workers:
 4. **Backup**: Open multiple browser windows/tabs on `http://localhost:3001`.
 
 ## Simulated Features & Limitations
-- **Simulated**: SMS dispatch/composer status, emergency notifications, `112` call in Demo Mode, fake call, Hubballi route traces, and battery fallback when `navigator.getBattery` is unavailable.
+- **Simulated**: SMS dispatch/composer status, emergency notifications, `108`/`112` dispatch entries, `112` call in Demo Mode, fake call, Hubballi route traces, and battery fallback when `navigator.getBattery` is unavailable.
+- **Accident Detection Limitation**: Possible accident detection works **only while the app is open with the screen on**, and **can miss accidents or give false alarms**.
 - **Power-Button Limitation**: Web browsers cannot detect hardware power-button presses. SAFEguard never fakes power-button detection; a native app is required for that, and users can separately enable their phone's built-in Emergency SOS in device settings.
 - **Browser Limitation**: Browser-based GPS updates and shake/triple-tap triggers only run while the app is open and active; continuous background GPS requires a native mobile app.
 - **Future Scope** (intentionally excluded from this build): Real police/911/112 dispatch, live audio/video streaming, hardware crash detection.

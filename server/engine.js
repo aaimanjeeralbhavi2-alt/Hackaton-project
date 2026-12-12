@@ -8,7 +8,9 @@ export class SafeguardEngine {
     this.now = options.now || (() => Date.now());
     this.onBroadcast = options.onBroadcast || (() => {});
     this.escalationTimers = new Map();
+    this.countdownTimers = new Map();
     this.journeyTimers = new Map();
+    this.journeyLostTimers = new Map();
   }
 
   init() {
@@ -18,9 +20,13 @@ export class SafeguardEngine {
 
   destroy() {
     for (const t of this.escalationTimers.values()) clearTimeout(t);
+    for (const t of this.countdownTimers.values()) clearTimeout(t);
     for (const t of this.journeyTimers.values()) clearTimeout(t);
+    for (const t of this.journeyLostTimers.values()) clearTimeout(t);
     this.escalationTimers.clear();
+    this.countdownTimers.clear();
     this.journeyTimers.clear();
+    this.journeyLostTimers.clear();
   }
 
   get state() {
@@ -92,6 +98,12 @@ export class SafeguardEngine {
     if (!account) throw Object.assign(new Error('Account not found'), { statusCode: 404 });
     if (typeof patch.onboardingDone === 'boolean') {
       account.onboardingDone = patch.onboardingDone;
+    }
+    if (typeof patch.bloodGroup === 'string') {
+      account.bloodGroup = patch.bloodGroup.trim().slice(0, 12);
+    }
+    if (typeof patch.medicalNotes === 'string') {
+      account.medicalNotes = patch.medicalNotes.trim().slice(0, 200);
     }
     if (typeof patch.pin === 'string') {
       if (!/^\d{4}$/.test(patch.pin)) {
@@ -278,6 +290,15 @@ export class SafeguardEngine {
     }
 
     const contacts = this.getContacts(userId);
+    const countdownDeadlineAt =
+      initialStatus === 'countdown'
+        ? Number.isFinite(Number(payload.countdownDeadlineAt))
+          ? Number(payload.countdownDeadlineAt)
+          : Number.isFinite(Number(payload.countdownSeconds))
+            ? now + Number(payload.countdownSeconds) * 1000
+            : null
+        : null;
+
     const alert = {
       id: `sos-${crypto.randomUUID().slice(0, 8)}`,
       clientAlertId,
@@ -286,6 +307,7 @@ export class SafeguardEngine {
       status: initialStatus,
       createdAt: now,
       updatedAt: now,
+      countdownDeadlineAt,
       activatedAt: initialStatus === 'active' ? now : null,
       acknowledgedAt: null,
       resolvedAt: null,
@@ -306,6 +328,9 @@ export class SafeguardEngine {
       weather: payload.weather || null,
       isTest,
       isSilent: Boolean(payload.isSilent),
+      possibleAccident: Boolean(payload.possibleAccident),
+      reason: payload.reason ? String(payload.reason) : null,
+      simulatedDispatch: [],
       underDuress: false,
       duressTriggeredAt: null,
       source: payload.source || 'sos_button',
@@ -318,6 +343,8 @@ export class SafeguardEngine {
 
     if (initialStatus === 'active') {
       this.onAlertActivated(alert);
+    } else if (initialStatus === 'countdown' && countdownDeadlineAt) {
+      this.scheduleCountdownActivation(alert);
     }
 
     this.save();
@@ -326,15 +353,41 @@ export class SafeguardEngine {
   }
 
   onAlertActivated(alert) {
+    const now = this.now();
+    if (!alert.isTest) {
+      alert.simulatedDispatch = [
+        {
+          service: 'Ambulance (108)',
+          status: 'SIMULATED DISPATCH',
+          location: alert.location,
+          timestamp: now,
+        },
+        {
+          service: 'Emergency (112)',
+          status: 'SIMULATED DISPATCH',
+          location: alert.location,
+          timestamp: now,
+        },
+      ];
+    }
+
     this.addHistory({
-      type: alert.isTest ? 'test_sos' : alert.offlineSynced ? 'offline_sos_synced' : 'sos_triggered',
+      type: alert.isTest
+        ? 'test_sos'
+        : alert.possibleAccident
+          ? 'accident_sos_triggered'
+          : alert.offlineSynced
+            ? 'offline_sos_synced'
+            : 'sos_triggered',
       userId: alert.userId,
       alertId: alert.id,
       summary: alert.isTest
         ? `${alert.userName} started a TEST SOS`
-        : alert.isSilent
-          ? `${alert.userName} triggered Silent SOS`
-          : `${alert.userName} triggered SOS`,
+        : alert.possibleAccident
+          ? `${alert.userName}: ${alert.reason || 'Possible accident, user not responding'} (Simulated 108/112 logged)`
+          : alert.isSilent
+            ? `${alert.userName} triggered Silent SOS`
+            : `${alert.userName} triggered SOS (Simulated 108/112 dispatch logged)`,
       location: alert.location,
     });
 
@@ -344,10 +397,36 @@ export class SafeguardEngine {
     }
   }
 
+  scheduleCountdownActivation(alert) {
+    this.clearCountdownTimer(alert.id);
+    if (alert.status !== 'countdown' || !alert.countdownDeadlineAt) return;
+    const ms = Math.max(10, alert.countdownDeadlineAt - this.now());
+    const t = setTimeout(() => {
+      this.countdownTimers.delete(alert.id);
+      const target = this.state.alerts.find((a) => a.id === alert.id);
+      if (!target || target.status !== 'countdown') return;
+      transitionAlert(target, 'active', { now: this.now() });
+      this.onAlertActivated(target);
+      this.save();
+      this.onBroadcast();
+    }, ms);
+    if (t.unref) t.unref();
+    this.countdownTimers.set(alert.id, t);
+  }
+
+  clearCountdownTimer(alertId) {
+    const t = this.countdownTimers.get(alertId);
+    if (t) {
+      clearTimeout(t);
+      this.countdownTimers.delete(alertId);
+    }
+  }
+
   activateCountdownAlert(userId, alertId) {
     const alert = this.state.alerts.find((a) => a.id === alertId && a.userId === userId);
     if (!alert) throw Object.assign(new Error('Alert not found'), { statusCode: 404 });
     if (alert.status === 'active') return alert;
+    this.clearCountdownTimer(alert.id);
     transitionAlert(alert, 'active', { now: this.now() });
     this.onAlertActivated(alert);
     this.save();
@@ -359,6 +438,7 @@ export class SafeguardEngine {
     const alert = this.state.alerts.find((a) => a.id === alertId && a.userId === userId);
     if (!alert) throw Object.assign(new Error('Alert not found'), { statusCode: 404 });
     const wasCountdown = alert.status === 'countdown';
+    this.clearCountdownTimer(alert.id);
     transitionAlert(alert, 'cancelled', { now: this.now() });
     this.clearEscalationTimer(alert.id);
     this.syncIncidentStatus(alert.incidentId);
@@ -698,6 +778,9 @@ export class SafeguardEngine {
       deadlineAt: now + durationSeconds * 1000,
       graceSeconds,
       graceDeadlineAt: null,
+      lastHeartbeatAt: now,
+      lostContact: false,
+      lastLocation: user.lastKnownLocation ? { ...user.lastKnownLocation } : null,
       arrivedAt: null,
       cancelledAt: null,
       escalatedAt: null,
@@ -715,6 +798,7 @@ export class SafeguardEngine {
     });
 
     this.scheduleJourneyTimer(journey);
+    this.scheduleJourneyLostTimer(journey);
     this.save();
     this.onBroadcast();
     return journey;
@@ -731,6 +815,7 @@ export class SafeguardEngine {
     journey.status = 'active';
     journey.graceDeadlineAt = null;
     this.scheduleJourneyTimer(journey);
+    this.scheduleJourneyLostTimer(journey);
     this.save();
     this.onBroadcast();
     return journey;
@@ -749,6 +834,10 @@ export class SafeguardEngine {
       };
       journey.route.push(point);
       if (journey.route.length > 100) journey.route.shift();
+      journey.lastHeartbeatAt = this.now();
+      journey.lostContact = false;
+      journey.lastLocation = { ...point };
+      this.scheduleJourneyLostTimer(journey);
       const user = this.getAccount(userId);
       if (user) user.lastKnownLocation = { ...point };
       this.save();
@@ -765,7 +854,9 @@ export class SafeguardEngine {
     }
     journey.status = 'arrived';
     journey.arrivedAt = this.now();
+    journey.lostContact = false;
     this.clearJourneyTimer(journey.id);
+    this.clearJourneyLostTimer(journey.id);
     this.addHistory({
       type: 'journey_arrived',
       userId,
@@ -786,7 +877,9 @@ export class SafeguardEngine {
     }
     journey.status = 'cancelled';
     journey.cancelledAt = this.now();
+    journey.lostContact = false;
     this.clearJourneyTimer(journey.id);
+    this.clearJourneyLostTimer(journey.id);
     this.addHistory({
       type: 'journey_cancelled',
       userId,
@@ -829,6 +922,30 @@ export class SafeguardEngine {
     }
   }
 
+  scheduleJourneyLostTimer(journey) {
+    this.clearJourneyLostTimer(journey.id);
+    if (journey.status !== 'active' && journey.status !== 'grace') return;
+    const timeoutSec = this.state.config.journeyLostContactSeconds || 20;
+    const t = setTimeout(() => {
+      this.journeyLostTimers.delete(journey.id);
+      const j = this.state.journeys.find((x) => x.id === journey.id);
+      if (!j || (j.status !== 'active' && j.status !== 'grace')) return;
+      j.lostContact = true;
+      this.save();
+      this.onBroadcast();
+    }, timeoutSec * 1000);
+    if (t.unref) t.unref();
+    this.journeyLostTimers.set(journey.id, t);
+  }
+
+  clearJourneyLostTimer(journeyId) {
+    const t = this.journeyLostTimers.get(journeyId);
+    if (t) {
+      clearTimeout(t);
+      this.journeyLostTimers.delete(journeyId);
+    }
+  }
+
   onJourneyDeadline(journeyId) {
     const journey = this.state.journeys.find((j) => j.id === journeyId);
     if (!journey || journey.status !== 'active') return;
@@ -845,6 +962,7 @@ export class SafeguardEngine {
     journey.status = 'grace';
     journey.graceDeadlineAt = now + (journey.graceSeconds || 30) * 1000;
     this.scheduleJourneyTimer(journey);
+    this.scheduleJourneyLostTimer(journey);
     this.save();
     this.onBroadcast();
   }
@@ -877,13 +995,16 @@ export class SafeguardEngine {
 
   rearmTimers() {
     for (const alert of this.state.alerts) {
-      if (alert.status === 'active' && !alert.isTest && !alert.escalatedAt) {
+      if (alert.status === 'countdown' && alert.countdownDeadlineAt) {
+        this.scheduleCountdownActivation(alert);
+      } else if (alert.status === 'active' && !alert.isTest && !alert.escalatedAt) {
         this.scheduleEscalation(alert);
       }
     }
     for (const journey of this.state.journeys) {
       if (journey.status === 'active' || journey.status === 'grace') {
         this.scheduleJourneyTimer(journey);
+        this.scheduleJourneyLostTimer(journey);
       }
     }
   }
@@ -981,8 +1102,7 @@ export class SafeguardEngine {
         ? this.state.journeys.filter((j) => j.userId === viewerId)
         : this.state.journeys.filter(
             (j) =>
-              j.isFollowMe &&
-              j.status === 'active' &&
+              (j.status === 'active' || j.status === 'grace') &&
               this.getAuthorizedTierForResponder(viewerId, j.userId) !== null
           );
 

@@ -61,10 +61,48 @@ export default function ResponderView({
           </div>
         </div>
         <div className="glass-card rounded-2xl p-3.5 col-span-2 sm:col-span-1">
-          <div className="text-xs text-slate-400">Follow Me Shares</div>
+          <div className="text-xs text-slate-400">Monitored Journeys</div>
           <div className="text-2xl font-bold text-blue-400 mt-0.5">{journeys.length}</div>
         </div>
       </div>
+
+      {/* Monitored Journeys (including Lost Contact state) */}
+      {journeys.length > 0 && (
+        <div className="glass-card rounded-2xl p-4 space-y-2.5">
+          <h3 className="text-sm font-semibold text-slate-200">Active Safe Journeys &amp; Follow Me</h3>
+          <div className="space-y-2">
+            {journeys.map((j) => (
+              <div
+                key={j.id}
+                className={`p-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                  j.lostContact
+                    ? 'bg-amber-950/50 border-amber-500/50 text-amber-100'
+                    : 'bg-slate-900/70 border-slate-700/60 text-slate-200'
+                }`}
+              >
+                <div>
+                  <div className="font-semibold">
+                    {j.userName} &rarr; {j.destination}
+                  </div>
+                  <div className="text-slate-400 mt-0.5">
+                    {j.lastLocation?.lat
+                      ? `Last location: ${j.lastLocation.lat.toFixed(4)}, ${j.lastLocation.lng.toFixed(4)}`
+                      : 'Location unavailable'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {j.lostContact && (
+                    <span className="px-2.5 py-1 rounded-full bg-amber-500/25 text-amber-300 border border-amber-400/50 font-bold">
+                      Lost contact
+                    </span>
+                  )}
+                  <span className="uppercase font-semibold text-blue-300">{j.status}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Incident Map */}
       <div className="glass-card rounded-2xl p-4 space-y-3">
@@ -170,6 +208,26 @@ export default function ResponderView({
                   {selectedAlert.status}
                 </span>
               </div>
+
+              {selectedAlert.possibleAccident && (
+                <div className="p-3 rounded-xl bg-red-600/25 border border-red-500 text-xs text-red-100 font-semibold">
+                  {selectedAlert.reason || 'Possible accident, user not responding'}
+                </div>
+              )}
+
+              {selectedAlert.simulatedDispatch?.length > 0 && (
+                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-700/70 space-y-1.5 text-xs">
+                  <div className="font-semibold text-amber-300">Simulated Emergency Dispatch</div>
+                  {selectedAlert.simulatedDispatch.map((d, i) => (
+                    <div key={i} className="flex items-center justify-between text-slate-300">
+                      <span>{d.service}</span>
+                      <span className="text-[11px] text-amber-200">
+                        {d.status} • {new Date(d.timestamp).toLocaleTimeString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {selectedAlert.underDuress && (
                 <div className="p-3 rounded-xl bg-red-600/25 border border-red-500 text-xs text-red-100 flex items-center gap-2 font-semibold">

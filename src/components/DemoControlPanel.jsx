@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  AlertOctagon,
   Clock,
   Compass,
   RefreshCw,
@@ -21,6 +22,7 @@ export default function DemoControlPanel({
   setSimulateGpsLoss,
   gpsMode,
   setGpsMode,
+  onSimulateAccident,
   onUpdated,
 }) {
   const [statusMsg, setStatusMsg] = useState('');
@@ -162,6 +164,17 @@ export default function DemoControlPanel({
           <Clock className="w-4 h-4 text-amber-400" />
           Force Journey Expiry &rarr; SOS
         </button>
+
+        {onSimulateAccident && (
+          <button
+            type="button"
+            onClick={onSimulateAccident}
+            className="sm:col-span-2 px-4 py-3 rounded-xl text-xs font-semibold border bg-red-600/20 hover:bg-red-600/35 border-red-500/50 text-red-200 flex items-center justify-center gap-2"
+          >
+            <AlertOctagon className="w-4 h-4 text-red-400" />
+            Simulate Accident (Impact + Stillness &rarr; 15s Alarm)
+          </button>
+        )}
       </div>
 
       <button

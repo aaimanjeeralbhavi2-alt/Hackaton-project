@@ -8,10 +8,10 @@ export default function SplashScreen({ onDone }) {
   const [phase, setPhase] = useState(0);
 
   useEffect(() => {
-    const t1 = setTimeout(() => setPhase(1), 750);
-    const t2 = setTimeout(() => setPhase(2), 1500);
-    const t3 = setTimeout(() => setPhase(3), 3150);
-    const tDone = setTimeout(onDone, 3800);
+    const t1 = setTimeout(() => setPhase(1), 600);
+    const t2 = setTimeout(() => setPhase(2), 1200);
+    const t3 = setTimeout(() => setPhase(3), 2450);
+    const tDone = setTimeout(onDone, 3000);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
