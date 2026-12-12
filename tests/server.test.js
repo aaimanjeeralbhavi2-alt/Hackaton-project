@@ -275,29 +275,45 @@ describe('SAFEguard Backend & State Machine', () => {
 
     assert.equal(a1.alert.incidentId, r1.alert.incidentId);
 
-    // Meera sees 2 members in the incident
+    // Meera sees 1 incident (no duplicates) with 2 members, both individual locations, and midpoint representativePoint
     const meeraSnap = await fetch(`${baseUrl}/api/snapshot`, {
       headers: { Authorization: `Bearer ${meera.token}` },
     }).then((r) => r.json());
+    assert.equal(meeraSnap.incidents.length, 1);
     assert.equal(meeraSnap.incidents[0].memberCount, 2);
+    assert.equal(meeraSnap.alerts.length, 2);
+    assert.ok(Math.abs(meeraSnap.incidents[0].representativePoint.lat - 15.36485) < 1e-6);
+    assert.ok(Math.abs(meeraSnap.incidents[0].representativePoint.lng - 75.12415) < 1e-6);
 
-    // Priya sees ONLY 1 member (Asha) in the incident — Ravi is not leaked!
+    // Priya sees ONLY 1 member (Asha) and representativePoint equals ONLY Asha's coordinates — Ravi is not leaked!
     const priyaSnap = await fetch(`${baseUrl}/api/snapshot`, {
       headers: { Authorization: `Bearer ${priya.token}` },
     }).then((r) => r.json());
+    assert.equal(priyaSnap.incidents.length, 1);
     assert.equal(priyaSnap.incidents[0].memberCount, 1);
+    assert.equal(priyaSnap.alerts.length, 1);
+    assert.equal(priyaSnap.alerts[0].id, a1.alert.id);
+    assert.equal(priyaSnap.incidents[0].representativePoint.lat, 15.3647);
+    assert.equal(priyaSnap.incidents[0].representativePoint.lng, 75.124);
 
-    // Resolving Asha leaves Ravi active
-    await fetch(`${baseUrl}/api/alerts/${a1.alert.id}/resolve`, {
+    // Meera acknowledges and resolves Asha separately -> Ravi stays active and incident stays open
+    await fetch(`${baseUrl}/api/alerts/${a1.alert.id}/respond`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
-      body: JSON.stringify({ pin: '1234' }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${meera.token}` },
+      body: JSON.stringify({ action: 'acknowledge' }),
+    });
+    await fetch(`${baseUrl}/api/alerts/${a1.alert.id}/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${meera.token}` },
+      body: JSON.stringify({ action: 'resolve' }),
     });
 
-    const raviSnap = await fetch(`${baseUrl}/api/snapshot`, {
-      headers: { Authorization: `Bearer ${ravi.token}` },
+    const meeraAfterAsha = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${meera.token}` },
     }).then((r) => r.json());
-    assert.equal(raviSnap.alerts[0].status, 'active');
+    assert.equal(meeraAfterAsha.incidents[0].status, 'open');
+    const raviAlert = meeraAfterAsha.alerts.find((a) => a.id === r1.alert.id);
+    assert.equal(raviAlert.status, 'active');
   });
 
   it('distant (>150m) alerts do NOT group into the same incident', async () => {
