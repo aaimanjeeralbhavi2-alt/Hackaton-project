@@ -51,6 +51,7 @@ npm test
 | `meera` (Meera Nair) | Responder | `+91 90000 20001` | Primary responder for both Asha and Ravi. |
 | `karan` (Karan Desai) | Responder | `+91 90000 20002` | Secondary responder for both Asha and Ravi (receives alerts only after escalation). |
 | `priya` (Priya Joshi) | Responder | `+91 90000 20003` | Primary responder **only for Asha** (proves strict access control). |
+| `ambulance` (Ambulance 108) | Ambulance | `108 (SIMULATED)` | Simulated ambulance dispatcher; sees **only** active accident incidents + patient `bloodGroup` & `medicalNotes` + ETA. |
 
 Identity is stored in `sessionStorage`, so open multiple browser tabs/windows on `localhost` to act as Asha, Ravi, Meera, Karan, and Priya simultaneously.
 

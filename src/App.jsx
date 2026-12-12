@@ -7,6 +7,7 @@ import {
   Clock,
   CloudSun,
   Compass,
+  Download,
   EyeOff,
   FlaskConical,
   History,
@@ -21,11 +22,9 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
-  UserCheck,
   Users,
   Wifi,
   WifiOff,
-  X,
 } from 'lucide-react';
 import { useSafeguard } from './hooks/useSafeguard';
 import { useQuickTriggers } from './hooks/useQuickTriggers';
@@ -40,6 +39,7 @@ import JourneyView from './components/JourneyView';
 import ResponderView from './components/ResponderView';
 import DemoControlPanel from './components/DemoControlPanel';
 import QuickCallBar from './components/QuickCallBar';
+import SensorDemoPanel from './components/SensorDemoPanel';
 import { AreYouOkOverlay, BystanderOfflineScreen } from './components/AccidentOverlays';
 import {
   FakeCallOverlay,
@@ -54,11 +54,13 @@ export default function App() {
     try {
       const isSosShortcut = new URLSearchParams(window.location.search).get('action') === 'sos';
       if (isSosShortcut) return false;
-      return !localStorage.getItem('safeguard_intro_seen_v1');
+      return !sessionStorage.getItem('safeguard_intro_seen_v1');
     } catch {
       return false;
     }
   });
+  const [installPromptEvent, setInstallPromptEvent] = useState(null);
+  const [toastMsg, setToastMsg] = useState('');
   const [tab, setTab] = useState('home');
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [fakeCallActive, setFakeCallActive] = useState(false);
@@ -76,7 +78,35 @@ export default function App() {
   const accidentTimerRef = useRef(null);
 
   const account = sg.snapshot?.account || sg.session?.account || null;
-  const isResponder = account?.role === 'responder';
+  const isResponder = account?.role === 'responder' || account?.role === 'ambulance';
+
+  const showToast = useCallback((msg) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(''), 3000);
+  }, []);
+
+  // Capture PWA install prompt
+  useEffect(() => {
+    const handler = (e) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPromptEvent) {
+      showToast('Use your browser menu ("Add to Home Screen" / "Install app") to install SAFEguard.');
+      return;
+    }
+    installPromptEvent.prompt();
+    const choice = await installPromptEvent.userChoice;
+    if (choice?.outcome === 'accepted') {
+      showToast('SAFEguard installed!');
+      setInstallPromptEvent(null);
+    }
+  };
 
   useEffect(() => {
     if (account) {
@@ -184,8 +214,22 @@ export default function App() {
 
   const accidentDetection = useAccidentDetection({
     enabledForUser: Boolean(account && !isResponder && !sg.myActiveAlert),
+    location: sg.lastValidLocation,
+    weather: sg.weather,
     onImpactAndStillness: handleAccidentDetected,
   });
+
+  // Never show intro during an active alert, accident check, or incoming responder alert
+  useEffect(() => {
+    const hasOpenAlert = Boolean(
+      sg.myActiveAlert ||
+        accidentState ||
+        sg.snapshot?.alerts?.some((a) => a.status !== 'resolved' && a.status !== 'cancelled')
+    );
+    if (showSplash && hasOpenAlert) {
+      setShowSplash(false);
+    }
+  }, [showSplash, sg.myActiveAlert, accidentState, sg.snapshot?.alerts]);
 
   const quickTriggers = useQuickTriggers({
     enabledForUser: Boolean(account && !isResponder && !sg.myActiveAlert),
@@ -217,7 +261,7 @@ export default function App() {
   const finishSplash = () => {
     setShowSplash(false);
     try {
-      localStorage.setItem('safeguard_intro_seen_v1', '1');
+      sessionStorage.setItem('safeguard_intro_seen_v1', '1');
     } catch {}
   };
 
@@ -276,25 +320,30 @@ export default function App() {
     return { contactsCount, hasPin, hasGps, hasTestRun };
   }, [sg.snapshot?.contacts, sg.snapshot?.history, account?.hasPin, sg.gpsPermission, sg.gpsMode]);
 
-  if (showSplash) {
-    return <SplashScreen onDone={finishSplash} />;
-  }
-
-  // Sign-In Screen
   if (!sg.session) {
     return (
       <div className="min-h-screen bg-[#070B19] text-slate-100 flex flex-col items-center justify-center p-4">
+        {showSplash && <SplashScreen onDone={finishSplash} />}
         <div className="w-full max-w-md glass-card rounded-3xl p-6 space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-blue-500/20 border border-blue-400/40 flex items-center justify-center">
-              <Shield className="w-7 h-7 text-blue-400" />
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-blue-500/20 border border-blue-400/40 flex items-center justify-center">
+                <Shield className="w-7 h-7 text-blue-400" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight">
+                  SAFE<span className="text-blue-400">guard</span>
+                </h1>
+                <p className="text-xs text-slate-400">Emergency Coordination PWA (Demo)</p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">
-                SAFE<span className="text-blue-400">guard</span>
-              </h1>
-              <p className="text-xs text-slate-400">Emergency Coordination PWA (Demo)</p>
-            </div>
+            <button
+              type="button"
+              onClick={handleInstallApp}
+              className="px-3 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/35 border border-blue-500/40 text-blue-300 text-xs font-semibold flex items-center gap-1.5 min-h-[40px]"
+            >
+              <Download className="w-3.5 h-3.5" /> Install
+            </button>
           </div>
 
           <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
@@ -311,28 +360,39 @@ export default function App() {
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Choose Demo Account (per-tab session)
             </div>
-            {sg.accounts.map((acc) => (
-              <button
-                key={acc.id}
-                type="button"
-                onClick={() => sg.signIn(acc.id)}
-                className="w-full p-3.5 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 flex items-center justify-between transition text-left"
-              >
-                <div>
-                  <div className="font-semibold text-white">{acc.name}</div>
-                  <div className="text-xs text-slate-400">{acc.phone}</div>
-                </div>
-                <span
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase ${
-                    acc.role === 'responder'
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                      : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
-                  }`}
+            {sg.loading ? (
+              <div className="space-y-2.5">
+                {[1, 2, 3].map((n) => (
+                  <div key={n} className="h-16 rounded-2xl bg-slate-800/60 animate-pulse" />
+                ))}
+              </div>
+            ) : (
+              sg.accounts.map((acc) => (
+                <motion.button
+                  key={acc.id}
+                  whileTap={{ scale: 0.98 }}
+                  type="button"
+                  onClick={() => sg.signIn(acc.id)}
+                  className="w-full p-3.5 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 flex items-center justify-between transition text-left"
                 >
-                  {acc.role}
-                </span>
-              </button>
-            ))}
+                  <div>
+                    <div className="font-semibold text-white">{acc.name}</div>
+                    <div className="text-xs text-slate-400">{acc.phone}</div>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase ${
+                      acc.role === 'ambulance'
+                        ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                        : acc.role === 'responder'
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                          : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
+                    }`}
+                  >
+                    {acc.role}
+                  </span>
+                </motion.button>
+              ))
+            )}
           </div>
         </div>
       </div>
@@ -362,6 +422,22 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#070B19] text-slate-100 flex flex-col md:flex-row">
+      {showSplash && <SplashScreen onDone={finishSplash} />}
+
+      {/* Toast feedback */}
+      <AnimatePresence>
+        {toastMsg && (
+          <motion.div
+            initial={{ opacity: 0, y: -16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -16 }}
+            className="fixed top-4 right-4 z-50 px-4 py-3 rounded-2xl bg-slate-900/95 border border-emerald-500/50 text-xs font-semibold text-emerald-200 shadow-xl flex items-center gap-2"
+          >
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{toastMsg}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-slate-800 bg-slate-950/70 p-4 justify-between">
         <div className="space-y-6">
@@ -1127,6 +1203,25 @@ export default function App() {
                 onSimulateAccident={accidentDetection.simulateAccident}
                 onUpdated={sg.refreshSnapshot}
               />
+
+              <SensorDemoPanel
+                accidentDetection={accidentDetection}
+                weather={sg.weather}
+              />
+
+              <div className="glass-card rounded-2xl p-4 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-sm font-semibold">Install SAFEguard App (PWA)</div>
+                  <div className="text-xs text-slate-400">Add to Home Screen for standalone view &amp; Send SOS shortcut.</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleInstallApp}
+                  className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5 shrink-0"
+                >
+                  <Download className="w-4 h-4" /> Install App
+                </button>
+              </div>
             </div>
           )}
 
@@ -1172,12 +1267,19 @@ export default function App() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`flex flex-col items-center justify-center px-2 py-1.5 rounded-xl text-[11px] font-medium min-w-[52px] ${
+              className={`relative flex flex-col items-center justify-center px-2 py-1.5 rounded-xl text-[11px] font-medium min-w-[52px] ${
                 active ? 'text-blue-400' : 'text-slate-400'
               }`}
             >
-              <Icon className="w-5 h-5 mb-0.5" />
-              <span>{item.label}</span>
+              {active && (
+                <motion.span
+                  layoutId="bottom-nav-indicator"
+                  className="absolute inset-0 rounded-xl bg-blue-500/15 border border-blue-500/30"
+                  transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                />
+              )}
+              <Icon className="relative w-5 h-5 mb-0.5" />
+              <span className="relative">{item.label}</span>
             </button>
           );
         })}

@@ -33,7 +33,8 @@
 2. Show **`INTERNET CONNECTION LOST / OFFLINE SAFETY MODE`** with last-known coordinates, map link, Copy, and **Open SMS App (SIMULATED)** (`Queued` -> `Prepared` -> `Composer opened`). Restore network to show idempotent auto-sync.
 3. Open **Journey** tab, opt in, start a **Safe Journey**, and show **Confirm Arrival** (and **+10 min** / **Follow Me**).
 
-### 2:30 – 3:00 | 5B Pro Highlights: Duress PIN, Hold Until Safe & Fake Call
-1. On Asha's active SOS, tap **I Am Safe** and enter Duress PIN **`9999`**.
-2. Asha's screen appears stopped, while **Meera's** screen immediately flags **`UNDER DURESS`** and keeps live tracking active!
-3. Mention **Hold Until Safe**, **Silent SOS**, **Fake Call**, and **Test Mode SOS** on Home.
+### 2:30 – 3:00 | Accident Detection, Ambulance 108 & Pro Highlights
+1. In Asha's **Settings -> Live Sensor & Risk Score Demo**, show live sensor values, explainable risk score, and click **Simulate crash** -> full-screen **"Are you OK?"** 15 s alarm & countdown.
+2. Sign in on another tab as **Ambulance 108 (Simulated)** to show active-incident-only scoping, **Blood Group & Medical Notes**, ETA estimate, and **Acknowledge / En Route / Resolve**.
+3. On Asha's active SOS, tap **I Am Safe** and enter Duress PIN **`9999`** (screen appears stopped while **Meera** sees **`UNDER DURESS`**).
+4. Highlight **Hold Until Safe**, **Silent SOS**, **Fake Call**, and **Test Mode SOS** on Home.

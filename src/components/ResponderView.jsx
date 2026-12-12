@@ -46,8 +46,26 @@ export default function ResponderView({
     ? [{ id: account.id, label: `You (${account.name})`, location: account.responderLocation }]
     : [];
 
+  const isAmbulance = account?.role === 'ambulance';
+
   return (
     <div className="space-y-5">
+      {isAmbulance && (
+        <div className="p-4 rounded-2xl bg-red-600/20 border border-red-500/50 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-bold uppercase tracking-wider text-red-300">
+              Simulated Ambulance (108) Dispatcher View
+            </div>
+            <div className="text-xs text-slate-300 mt-0.5">
+              Scoped strictly to active accident incidents. Access revokes automatically on resolution.
+            </div>
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/40 text-[11px] font-semibold">
+            SIMULATED DISPATCH
+          </span>
+        </div>
+      )}
+
       {/* Header summary */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <div className="glass-card rounded-2xl p-3.5">
@@ -210,8 +228,32 @@ export default function ResponderView({
               </div>
 
               {selectedAlert.possibleAccident && (
-                <div className="p-3 rounded-xl bg-red-600/25 border border-red-500 text-xs text-red-100 font-semibold">
-                  {selectedAlert.reason || 'Possible accident, user not responding'}
+                <div className="p-3.5 rounded-xl bg-red-600/25 border border-red-500 text-xs text-red-100 space-y-1.5">
+                  <div className="font-bold text-sm">
+                    {selectedAlert.userName} — Possible accident
+                  </div>
+                  <div>{selectedAlert.reason || 'Possible accident, user not responding'}</div>
+                  <div className="text-red-200/90">
+                    Time: {new Date(selectedAlert.activatedAt || selectedAlert.createdAt).toLocaleTimeString()}
+                    {selectedAlert.location?.lat
+                      ? ` • ${selectedAlert.location.lat.toFixed(5)}, ${selectedAlert.location.lng.toFixed(5)} (±${selectedAlert.location.accuracy ?? '?'}m)`
+                      : ''}
+                  </div>
+                  <div className="text-[11px] text-amber-200">
+                    SMS Notification Delivery: SIMULATED
+                  </div>
+                </div>
+              )}
+
+              {selectedAlert.medicalInfo && (
+                <div className="p-3 rounded-xl bg-rose-950/50 border border-rose-500/40 text-xs space-y-1">
+                  <div className="font-semibold text-rose-200">Patient Medical Info (Active Incident Only)</div>
+                  <div className="text-slate-200">
+                    <strong>Blood Group:</strong> {selectedAlert.medicalInfo.bloodGroup || 'Not specified'}
+                  </div>
+                  <div className="text-slate-200">
+                    <strong>Medical Notes:</strong> {selectedAlert.medicalInfo.medicalNotes || 'None provided'}
+                  </div>
                 </div>
               )}
 

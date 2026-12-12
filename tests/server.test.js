@@ -6,6 +6,7 @@ import path from 'node:path';
 import WebSocket from 'ws';
 import { createAppServer } from '../server/index.js';
 import { canTransition } from '../server/stateMachine.js';
+import { computeAccidentRisk, detectSuddenSpeedDrop } from '../src/lib/accidentRisk.js';
 
 function tempStateFile() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'safeguard-test-'));
@@ -533,5 +534,107 @@ describe('SAFEguard Backend & State Machine', () => {
     assert.equal(meeraSnap.journeys.length, 1);
     assert.equal(meeraSnap.journeys[0].lostContact, true);
     assert.ok(meeraSnap.journeys[0].lastLocation);
+  });
+
+  it('smart accident risk: true impact, drop+movement, hard braking, and weather-only', () => {
+    // 1. True impact + stillness WITHOUT GPS speed drop -> triggers
+    const impactOnly = computeAccidentRisk({
+      impactDetected: true,
+      speedDropDetected: false,
+      stillnessDetected: true,
+    });
+    assert.equal(impactOnly.shouldTrigger, true);
+    assert.ok(impactOnly.score >= 75);
+
+    // 2. Phone drop followed by movement (impact=true, stillness=false) -> does NOT trigger
+    const dropThenMove = computeAccidentRisk({
+      impactDetected: true,
+      speedDropDetected: false,
+      stillnessDetected: false,
+    });
+    assert.equal(dropThenMove.shouldTrigger, false);
+
+    // 3. Hard braking without impact (speed drop >25->0 + stillness, no impact) -> does NOT trigger
+    const speedDrop = detectSuddenSpeedDrop([
+      { speedKmh: 38, timestamp: 1000 },
+      { speedKmh: 2, timestamp: 4000 },
+    ]);
+    assert.equal(speedDrop, true);
+    const hardBrake = computeAccidentRisk({
+      impactDetected: false,
+      speedDropDetected: speedDrop,
+      stillnessDetected: true,
+    });
+    assert.equal(hardBrake.shouldTrigger, false);
+
+    // 4. Missing sensors / severe weather alone -> never triggers, sets caution context
+    const weatherOnly = computeAccidentRisk({
+      impactDetected: false,
+      speedDropDetected: false,
+      stillnessDetected: false,
+      weather: { weatherCode: 95, temperatureC: 24, condition: 'Thunderstorm' },
+    });
+    assert.equal(weatherOnly.shouldTrigger, false);
+    assert.equal(weatherOnly.severeWeatherContext, true);
+  });
+
+  it('ambulance 108 dispatcher sees only active accident incidents with medical info and ETA', async () => {
+    const asha = await signIn('asha');
+    const ambulance = await signIn('ambulance');
+
+    // Normal SOS -> Ambulance must NOT see it
+    const normalSos = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({
+        location: { lat: 15.3647, lng: 75.124, accuracy: 10, source: 'gps' },
+      }),
+    }).then((r) => r.json());
+
+    let ambSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${ambulance.token}` },
+    }).then((r) => r.json());
+    assert.equal(ambSnap.alerts.length, 0);
+
+    await fetch(`${baseUrl}/api/alerts/${normalSos.alert.id}/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ pin: '1234' }),
+    });
+
+    // Active accident SOS -> Ambulance sees it + bloodGroup + medicalNotes + ETA, can Ack/EnRoute/Resolve
+    const accSos = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({
+        possibleAccident: true,
+        reason: 'Possible accident, user not responding',
+        location: { lat: 15.3647, lng: 75.124, accuracy: 10, source: 'gps' },
+      }),
+    }).then((r) => r.json());
+
+    ambSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${ambulance.token}` },
+    }).then((r) => r.json());
+    assert.equal(ambSnap.alerts.length, 1);
+    assert.equal(ambSnap.alerts[0].medicalInfo.bloodGroup, 'O+');
+    assert.ok(ambSnap.alerts[0].responderStatuses.some((r) => r.responderId === 'ambulance' && r.etaSeconds > 0));
+
+    // Ambulance marks En Route then Resolves -> loses access after resolution
+    await fetch(`${baseUrl}/api/alerts/${accSos.alert.id}/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ambulance.token}` },
+      body: JSON.stringify({ action: 'en_route' }),
+    });
+    await fetch(`${baseUrl}/api/alerts/${accSos.alert.id}/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ambulance.token}` },
+      body: JSON.stringify({ action: 'resolve' }),
+    });
+
+    ambSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${ambulance.token}` },
+    }).then((r) => r.json());
+    assert.equal(ambSnap.alerts.length, 0);
   });
 });

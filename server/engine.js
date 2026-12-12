@@ -120,7 +120,7 @@ export class SafeguardEngine {
       }
       account.duressPin = patch.duressPin;
     }
-    if (isValidCoord(patch.responderLocation) && account.role === 'responder') {
+    if (isValidCoord(patch.responderLocation) && (account.role === 'responder' || account.role === 'ambulance')) {
       account.responderLocation = {
         lat: patch.responderLocation.lat,
         lng: patch.responderLocation.lng,
@@ -220,6 +220,12 @@ export class SafeguardEngine {
     if (alert.userId === viewerId) return true;
     // Countdown alerts (and alerts cancelled before activation) are never visible to responders
     if (alert.status === 'countdown' || !alert.activatedAt) return false;
+
+    const viewer = this.getAccount(viewerId);
+    if (viewer?.role === 'ambulance') {
+      // Ambulance dispatcher only sees active accident incidents (and loses access once resolved/cancelled)
+      return Boolean(alert.possibleAccident && !alert.isTest && isAlertOpen(alert));
+    }
 
     const tier = this.getAuthorizedTierForResponder(viewerId, alert.userId);
     if (!tier) return false;
@@ -1015,6 +1021,9 @@ export class SafeguardEngine {
     if (!this.isViewerAuthorizedForAlert(viewerId, alert)) return null;
 
     const isOwner = alert.userId === viewerId;
+    const viewer = this.getAccount(viewerId);
+    const isAmbulance = viewer?.role === 'ambulance';
+    const owner = this.getAccount(alert.userId);
     const allowLiveLoc = isOwner || (alert.sharingActive && isAlertOpen(alert));
 
     // Compute responder status, distance, and ETA estimate for authorized responders
@@ -1050,12 +1059,51 @@ export class SafeguardEngine {
         };
       });
 
+    // Include Ambulance 108 dispatcher status for active accident alerts
+    if (alert.possibleAccident && !alert.isTest) {
+      const amb = this.getAccount('ambulance');
+      if (amb) {
+        const acked = alert.acknowledgedBy.includes(amb.id);
+        const enRoute = alert.enRouteBy.includes(amb.id);
+        let distanceMeters = null;
+        let etaSeconds = null;
+        if (allowLiveLoc && isValidCoord(alert.location) && isValidCoord(amb.responderLocation)) {
+          distanceMeters = Math.round(
+            haversineMeters(
+              alert.location.lat,
+              alert.location.lng,
+              amb.responderLocation.lat,
+              amb.responderLocation.lng
+            )
+          );
+          etaSeconds = estimateEtaSeconds(distanceMeters);
+        }
+        responderStatuses.push({
+          responderId: amb.id,
+          name: amb.name,
+          tier: 'AMBULANCE 108',
+          status: enRoute ? 'en_route' : acked ? 'acknowledged' : 'notified',
+          distanceMeters,
+          etaSeconds,
+          etaLabel: etaSeconds ? 'estimate' : null,
+          responderLocation: amb.responderLocation || null,
+        });
+      }
+    }
+
     return {
       ...alert,
       location: allowLiveLoc ? alert.location : null,
       trail: allowLiveLoc ? alert.trail : [],
       battery: allowLiveLoc ? alert.battery : { level: null, source: 'revoked' },
       weather: allowLiveLoc ? alert.weather || null : null,
+      medicalInfo:
+        (isAmbulance || isOwner) && allowLiveLoc
+          ? {
+              bloodGroup: owner?.bloodGroup || null,
+              medicalNotes: owner?.medicalNotes || null,
+            }
+          : null,
       responderStatuses,
     };
   }

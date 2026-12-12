@@ -9,8 +9,12 @@
   body {
     background-color: #070B19;
     color: #F1F5F9;
-    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Sora', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   button, a, [role="button"] {

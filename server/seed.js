@@ -108,6 +108,20 @@ export function createSeedState() {
           source: 'simulated',
         },
       },
+      {
+        id: 'ambulance',
+        name: 'Ambulance 108 (Simulated)',
+        role: 'ambulance',
+        phone: '108 (SIMULATED)',
+        onboardingDone: true,
+        responderLocation: {
+          lat: 15.3620,
+          lng: 75.1280,
+          accuracy: 15,
+          timestamp: now,
+          source: 'simulated',
+        },
+      },
     ],
     contacts: [
       // Asha's contacts: Meera (PRIMARY), Karan (SECONDARY), Priya (PRIMARY - exclusive to Asha)
