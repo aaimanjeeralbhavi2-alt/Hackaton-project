@@ -296,6 +296,26 @@ describe('SAFEguard Backend & State Machine', () => {
     assert.equal(raviSnap.alerts[0].status, 'active');
   });
 
+  it('distant (>150m) alerts do NOT group into the same incident', async () => {
+    const asha = await signIn('asha');
+    const ravi = await signIn('ravi');
+
+    const a1 = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ location: { lat: 15.3647, lng: 75.124, accuracy: 10, source: 'gps' } }),
+    }).then((r) => r.json());
+
+    // ~1.5 km away from Asha
+    const r1 = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ravi.token}` },
+      body: JSON.stringify({ location: { lat: 15.378, lng: 75.135, accuracy: 10, source: 'gps' } }),
+    }).then((r) => r.json());
+
+    assert.notEqual(a1.alert.incidentId, r1.alert.incidentId);
+  });
+
   it('offline replay with same clientAlertId creates no duplicate', async () => {
     const asha = await signIn('asha');
     const clientAlertId = 'offline-uuid-123';

@@ -29,7 +29,14 @@
 - [x] Separate Demo Control panel (network loss/restore, GPS loss, simulated route, second nearby user, journey expiry, short timers, reset)
 - [x] 3-step onboarding, loading/empty/error/offline/permission-denied states, sharing banner, 48px touch targets, ARIA labels, haptic feedback, 360px responsive layout
 
-## Phase 6: Pro Features (5B) & Splash
+## Phase 5D: Quick Triggers, Calling & Weather
+- [ ] Quick triggers: triple-tap SOS zone, opt-in shake-to-trigger (adjustable sensitivity + motion permission), PWA manifest "Send SOS" shortcut (`/?action=sos`)
+- [ ] Honest power-button disclosure in Settings and README (browsers cannot detect power button; never fake it)
+- [ ] Close ones & emergency numbers: CRUD + 112 (India), one-tap Call (`tel:`) from Home & Active Alert, confirmation dialog, simulated 112 call in demo mode
+- [ ] Open-Meteo weather (no API key, non-blocking, cached with timestamp, "Unavailable" fallback) on Home and Responder alert view
+- [ ] Easy tracking: responder sees live map, last update time, battery, weather, and "Open in Maps" link only while authorized and alert/journey is active
+
+## Phase 6: Pro Features (5B) & One-Time Intro
 - [x] 5B.1: Hold Until Safe (hold button, 10s PIN on release, interrupted touch handling)
 - [x] 5B.2: PIN to end active alert + Duress PIN (appears stopped, stays live & marked "under duress" for responders)
 - [x] 5B.3: Silent SOS (discreet trigger, no sound/flash, plain screen)
@@ -38,7 +45,7 @@
 - [x] 5B.6: Fake Call (realistic incoming call screen, clearly labeled simulated)
 - [x] 5B.7: Safety readiness card on Home
 - [x] 5B.8: Test mode (practice SOS marked TEST, never escalates)
-- [x] Splash animation (4–5s, skippable, once per session) + micro-animations
+- [ ] One-time Intro (at most 4s, plays only ONCE on first launch, remembered in `localStorage`, NO skip button, bypassed on SOS shortcut launch)
 
 ## Phase 7: Automated Tests & Browser Verification
 - [x] `node:test` suite covering all required scenarios (9/9 passing)
