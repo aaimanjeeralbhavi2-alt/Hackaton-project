@@ -1,0 +1,420 @@
+import { describe, it, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import WebSocket from 'ws';
+import { createAppServer } from '../server/index.js';
+import { canTransition } from '../server/stateMachine.js';
+
+function tempStateFile() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'safeguard-test-'));
+  return path.join(dir, 'state.json');
+}
+
+async function wait(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+describe('SAFEguard Backend & State Machine', () => {
+  let app;
+  let baseUrl;
+  let dataFile;
+
+  beforeEach(async () => {
+    dataFile = tempStateFile();
+    app = createAppServer({ dataPath: dataFile });
+    await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+    const addr = app.server.address();
+    baseUrl = `http://127.0.0.1:${addr.port}`;
+  });
+
+  afterEach(async () => {
+    app.engine.destroy();
+    app.wss.close();
+    await new Promise((resolve) => app.server.close(resolve));
+    try {
+      fs.rmSync(path.dirname(dataFile), { recursive: true, force: true });
+    } catch {}
+  });
+
+  async function signIn(accountId) {
+    const res = await fetch(`${baseUrl}/api/auth/signin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accountId }),
+    });
+    assert.equal(res.status, 200);
+    return res.json();
+  }
+
+  it('rejects invalid state transitions', () => {
+    assert.equal(canTransition('countdown', 'cancelled'), true);
+    assert.equal(canTransition('countdown', 'active'), true);
+    assert.equal(canTransition('resolved', 'active'), false);
+    assert.equal(canTransition('cancelled', 'active'), false);
+    assert.equal(canTransition('countdown', 'resolved'), false);
+  });
+
+  it('cancel during countdown creates no visible responder alert', async () => {
+    const asha = await signIn('asha');
+    const meera = await signIn('meera');
+
+    const createRes = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${asha.token}`,
+      },
+      body: JSON.stringify({ status: 'countdown' }),
+    });
+    assert.equal(createRes.status, 201);
+    const { alert } = await createRes.json();
+    assert.equal(alert.status, 'countdown');
+
+    // Responder Meera must not see countdown alert
+    const meeraSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${meera.token}` },
+    }).then((r) => r.json());
+    assert.equal(meeraSnap.alerts.length, 0);
+
+    // Cancel during countdown
+    const cancelRes = await fetch(`${baseUrl}/api/alerts/${alert.id}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${asha.token}` },
+    });
+    assert.equal(cancelRes.status, 200);
+
+    // Meera still sees nothing
+    const meeraSnapAfter = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${meera.token}` },
+    }).then((r) => r.json());
+    assert.equal(meeraSnapAfter.alerts.length, 0);
+  });
+
+  it('escalates without acknowledgment and stops escalation after acknowledgment', async () => {
+    app.engine.updateConfig({ demoMode: true, demoEscalationWindowSeconds: 0.08 });
+    // Bypass Math.max(3, ...) for ultra-fast test via direct state config
+    app.engine.state.config.demoEscalationWindowSeconds = 0.08;
+
+    const asha = await signIn('asha');
+    const karan = await signIn('karan'); // SECONDARY for Asha
+    const meera = await signIn('meera'); // PRIMARY for Asha
+
+    // 1) Alert without ack -> escalates to Karan
+    const res1 = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${asha.token}`,
+      },
+      body: JSON.stringify({
+        location: { lat: 15.3647, lng: 75.124, accuracy: 12, source: 'gps' },
+      }),
+    }).then((r) => r.json());
+
+    // Before escalation, Karan (secondary) cannot see it
+    const karanBefore = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${karan.token}` },
+    }).then((r) => r.json());
+    assert.equal(karanBefore.alerts.length, 0);
+
+    await wait(140);
+
+    // After escalation, Karan sees it with escalatedAt timestamp
+    const karanAfter = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${karan.token}` },
+    }).then((r) => r.json());
+    assert.equal(karanAfter.alerts.length, 1);
+    assert.ok(karanAfter.alerts[0].escalatedAt);
+
+    // Resolve first alert
+    await fetch(`${baseUrl}/api/alerts/${res1.alert.id}/resolve`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${asha.token}`,
+      },
+      body: JSON.stringify({ pin: '1234' }),
+    });
+
+    // 2) Second alert acknowledged quickly by Meera -> must NOT escalate
+    const res2 = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${asha.token}`,
+      },
+      body: JSON.stringify({
+        location: { lat: 15.3647, lng: 75.124, accuracy: 12, source: 'gps' },
+      }),
+    }).then((r) => r.json());
+
+    await fetch(`${baseUrl}/api/alerts/${res2.alert.id}/respond`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${meera.token}`,
+      },
+      body: JSON.stringify({ action: 'acknowledge' }),
+    });
+
+    await wait(140);
+    const ashaSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${asha.token}` },
+    }).then((r) => r.json());
+    const secondAlert = ashaSnap.alerts.find((a) => a.id === res2.alert.id);
+    assert.equal(secondAlert.status, 'acknowledged');
+    assert.equal(secondAlert.escalatedAt, null);
+  });
+
+  it('blocks unauthorized account from receiving location via API and WebSocket', async () => {
+    const ravi = await signIn('ravi');
+    const priya = await signIn('priya'); // Authorized ONLY for Asha, NOT Ravi
+
+    const { alert } = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ravi.token}`,
+      },
+      body: JSON.stringify({
+        location: { lat: 15.3651, lng: 75.1244, accuracy: 10, source: 'gps' },
+      }),
+    }).then((r) => r.json());
+
+    // Direct API fetch by Priya -> 403
+    const directRes = await fetch(`${baseUrl}/api/alerts/${alert.id}`, {
+      headers: { Authorization: `Bearer ${priya.token}` },
+    });
+    assert.equal(directRes.status, 403);
+
+    // WebSocket snapshot for Priya -> 0 alerts, 0 incidents
+    const wsUrl = baseUrl.replace('http://', 'ws://') + `/ws?token=${priya.token}`;
+    const wsMsg = await new Promise((resolve, reject) => {
+      const ws = new WebSocket(wsUrl);
+      ws.on('message', (data) => {
+        ws.close();
+        resolve(JSON.parse(data.toString()));
+      });
+      ws.on('error', reject);
+    });
+    assert.equal(wsMsg.data.alerts.length, 0);
+    assert.equal(wsMsg.data.incidents.length, 0);
+  });
+
+  it('stops location sharing immediately after stop-sharing or resolution', async () => {
+    const asha = await signIn('asha');
+    const meera = await signIn('meera');
+
+    const { alert } = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${asha.token}`,
+      },
+      body: JSON.stringify({
+        location: { lat: 15.3647, lng: 75.124, accuracy: 10, source: 'gps' },
+      }),
+    }).then((r) => r.json());
+
+    // Meera sees location initially
+    let meeraSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${meera.token}` },
+    }).then((r) => r.json());
+    assert.ok(meeraSnap.alerts[0].location);
+
+    // Asha clicks Stop Sharing
+    await fetch(`${baseUrl}/api/alerts/${alert.id}/stop-sharing`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${asha.token}` },
+    });
+
+    // Meera loses live location access
+    meeraSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${meera.token}` },
+    }).then((r) => r.json());
+    assert.equal(meeraSnap.alerts[0].location, null);
+    assert.equal(meeraSnap.alerts[0].trail.length, 0);
+
+    // Telemetry update after stop-sharing is rejected
+    const telRes = await fetch(`${baseUrl}/api/alerts/${alert.id}/telemetry`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${asha.token}`,
+      },
+      body: JSON.stringify({
+        location: { lat: 15.365, lng: 75.125, accuracy: 10, source: 'gps' },
+      }),
+    });
+    assert.equal(telRes.status, 400);
+  });
+
+  it('groups nearby simultaneous alerts and keeps resolution independent', async () => {
+    const asha = await signIn('asha');
+    const ravi = await signIn('ravi');
+    const meera = await signIn('meera'); // Primary for both
+    const priya = await signIn('priya'); // Primary ONLY for Asha
+
+    const a1 = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ location: { lat: 15.3647, lng: 75.124, accuracy: 10, source: 'gps' } }),
+    }).then((r) => r.json());
+
+    const r1 = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ravi.token}` },
+      body: JSON.stringify({ location: { lat: 15.3650, lng: 75.1243, accuracy: 10, source: 'gps' } }),
+    }).then((r) => r.json());
+
+    assert.equal(a1.alert.incidentId, r1.alert.incidentId);
+
+    // Meera sees 2 members in the incident
+    const meeraSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${meera.token}` },
+    }).then((r) => r.json());
+    assert.equal(meeraSnap.incidents[0].memberCount, 2);
+
+    // Priya sees ONLY 1 member (Asha) in the incident — Ravi is not leaked!
+    const priyaSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${priya.token}` },
+    }).then((r) => r.json());
+    assert.equal(priyaSnap.incidents[0].memberCount, 1);
+
+    // Resolving Asha leaves Ravi active
+    await fetch(`${baseUrl}/api/alerts/${a1.alert.id}/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ pin: '1234' }),
+    });
+
+    const raviSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${ravi.token}` },
+    }).then((r) => r.json());
+    assert.equal(raviSnap.alerts[0].status, 'active');
+  });
+
+  it('offline replay with same clientAlertId creates no duplicate', async () => {
+    const asha = await signIn('asha');
+    const clientAlertId = 'offline-uuid-123';
+
+    const r1 = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ clientAlertId, offlineSynced: true }),
+    });
+    assert.equal(r1.status, 201);
+    const d1 = await r1.json();
+
+    const r2 = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ clientAlertId, offlineSynced: true }),
+    });
+    assert.equal(r2.status, 200);
+    const d2 = await r2.json();
+    assert.equal(d2.deduplicated, true);
+    assert.equal(d1.alert.id, d2.alert.id);
+  });
+
+  it('journey confirm, cancel, and missed check-in escalation', async () => {
+    const asha = await signIn('asha');
+
+    // Confirm arrival
+    const j1 = await fetch(`${baseUrl}/api/journeys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ destination: 'Home', durationSeconds: 60, optIn: true }),
+    }).then((r) => r.json());
+    const arr = await fetch(`${baseUrl}/api/journeys/${j1.journey.id}/arrive`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${asha.token}` },
+    }).then((r) => r.json());
+    assert.equal(arr.journey.status, 'arrived');
+
+    // Cancel
+    const j2 = await fetch(`${baseUrl}/api/journeys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ destination: 'Office', durationSeconds: 60, optIn: true }),
+    }).then((r) => r.json());
+    const can = await fetch(`${baseUrl}/api/journeys/${j2.journey.id}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${asha.token}` },
+    }).then((r) => r.json());
+    assert.equal(can.journey.status, 'cancelled');
+
+    // Missed check-in triggers normal SOS once
+    const j3 = await fetch(`${baseUrl}/api/journeys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ destination: 'Station', durationSeconds: 5, graceSeconds: 1, optIn: true }),
+    }).then((r) => r.json());
+
+    await fetch(`${baseUrl}/api/demo/expire-journey`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ journeyId: j3.journey.id, skipGrace: true }),
+    });
+
+    const snap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${asha.token}` },
+    }).then((r) => r.json());
+    const updatedJ3 = snap.journeys.find((j) => j.id === j3.journey.id);
+    assert.equal(updatedJ3.status, 'escalated');
+    assert.ok(updatedJ3.triggeredAlertId);
+    assert.equal(snap.alerts.length, 1);
+  });
+
+  it('PIN, duress PIN, and test mode not escalating', async () => {
+    app.engine.state.config.demoMode = true;
+    app.engine.state.config.demoEscalationWindowSeconds = 0.05;
+
+    const asha = await signIn('asha');
+    const meera = await signIn('meera');
+
+    // Test mode SOS never escalates
+    const testRes = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ isTest: true }),
+    }).then((r) => r.json());
+    await wait(100);
+    let ashaSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${asha.token}` },
+    }).then((r) => r.json());
+    assert.equal(ashaSnap.alerts.find((a) => a.id === testRes.alert.id).escalatedAt, null);
+
+    // Real SOS -> wrong PIN rejected -> duress PIN keeps live & marks underDuress -> normal PIN resolves
+    const realRes = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ location: { lat: 15.3647, lng: 75.124, accuracy: 10, source: 'gps' } }),
+    }).then((r) => r.json());
+
+    const wrongPin = await fetch(`${baseUrl}/api/alerts/${realRes.alert.id}/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ pin: '0000' }),
+    });
+    assert.equal(wrongPin.status, 403);
+
+    const duressRes = await fetch(`${baseUrl}/api/alerts/${realRes.alert.id}/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ pin: '9999' }),
+    }).then((r) => r.json());
+    assert.equal(duressRes.uiStopped, true);
+    assert.equal(duressRes.underDuress, true);
+
+    const meeraSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${meera.token}` },
+    }).then((r) => r.json());
+    const liveAlert = meeraSnap.alerts.find((a) => a.id === realRes.alert.id);
+    assert.equal(liveAlert.status, 'active');
+    assert.equal(liveAlert.underDuress, true);
+    assert.equal(liveAlert.sharingActive, true);
+  });
+});
