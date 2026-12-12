@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Shield, MapPin } from 'lucide-react';
 
-const TITLE = 'SAFEguard';
+const TITLE = 'SAFE YOU';
 
 export default function SplashScreen({ onDone }) {
   // Phase 0 (0-1s): glowing particles gather into a shield
-  // Phase 1 (1-2s): location pin drops in & "SAFEguard" reveals letter by letter
+  // Phase 1 (1-2s): location pin drops in & "SAFE YOU" reveals letter by letter
   // Phase 2 (2-3s): blue light sweeps logo, then zooms into Home
   const [phase, setPhase] = useState(0);
 
@@ -39,7 +39,7 @@ export default function SplashScreen({ onDone }) {
       transition={{ duration: 0.45, ease: 'easeInOut' }}
       className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#070B19] text-white overflow-hidden px-6"
       role="dialog"
-      aria-label="SAFEguard welcome animation"
+      aria-label="SAFE YOU welcome animation"
     >
       {/* 2-3s: Blue light sweep across logo */}
       <motion.div
@@ -82,17 +82,17 @@ export default function SplashScreen({ onDone }) {
         </motion.div>
       </div>
 
-      {/* 1-2s: "SAFEguard" appears letter by letter */}
-      <div className="flex items-center tracking-tight text-3xl font-bold font-display mb-2" aria-label="SAFEguard">
+      {/* 1-2s: "SAFE YOU" appears letter by letter */}
+      <div className="flex items-center tracking-tight text-3xl font-bold font-display mb-2" aria-label="SAFE YOU">
         {TITLE.split('').map((ch, idx) => (
           <motion.span
             key={idx}
             initial={{ opacity: 0, y: 12 }}
             animate={phase >= 1 ? { opacity: 1, y: 0 } : {}}
             transition={{ delay: idx * 0.055, duration: 0.2 }}
-            className={idx < 4 ? 'text-white' : 'text-blue-400'}
+            className={idx < 4 ? 'text-white' : idx === 4 ? 'w-2' : 'text-blue-400'}
           >
-            {ch}
+            {ch === ' ' ? '\u00A0' : ch}
           </motion.span>
         ))}
       </div>

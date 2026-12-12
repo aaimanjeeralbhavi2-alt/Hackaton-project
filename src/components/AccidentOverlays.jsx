@@ -142,7 +142,7 @@ export function BystanderOfflineScreen({
               QUEUED FOR SYNC
             </span>
           </div>
-          <h2 className="text-2xl font-black">{account?.name || 'SAFEguard User'}</h2>
+          <h2 className="text-2xl font-black">{account?.name || 'SAFE YOU User'}</h2>
           <p className="text-xs text-red-200">{reason}</p>
         </div>
 

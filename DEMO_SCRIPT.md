@@ -1,4 +1,4 @@
-# SAFEguard — 3-Minute Judge Walkthrough (`DEMO_SCRIPT.md`)
+# SAFE YOU — 3-Minute Judge Walkthrough (`DEMO_SCRIPT.md`)
 
 > **Setup before starting**: Run `npm run build` then `npm run demo`. Open 3 browser tabs to `http://localhost:3001`:
 > - **Tab 1**: Sign in as **Asha Rao** (User)

@@ -279,7 +279,7 @@ export function OnboardingModal({ isOpen, onComplete, onRequestGps }) {
     {
       icon: MapPin,
       title: '3. Location Permission (Optional for Demo)',
-      body: 'SAFEguard only uses GPS when an SOS or Safe Journey is active. You can use Real GPS or the Hubballi Simulated Route.',
+      body: 'SAFE YOU only uses GPS when an SOS or Safe Journey is active. You can use Real GPS or the Hubballi Simulated Route.',
       actionLabel: 'Allow Real GPS',
       onAction: onRequestGps,
     },

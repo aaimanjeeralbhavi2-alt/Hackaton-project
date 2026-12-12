@@ -345,7 +345,7 @@ export default function JourneyView({
             className="mt-1 w-5 h-5 rounded accent-blue-500"
           />
           <span className="text-xs text-slate-300">
-            I explicitly opt in to Safe Journey monitoring. If I do not confirm arrival before the deadline and grace period, SAFEguard will trigger an SOS alert with my latest valid location. (Browser background GPS pauses if suspended.)
+            I explicitly opt in to Safe Journey monitoring. If I do not confirm arrival before the deadline and grace period, SAFE YOU will trigger an SOS alert with my latest valid location. (Browser background GPS pauses if suspended.)
           </span>
         </label>
       )}

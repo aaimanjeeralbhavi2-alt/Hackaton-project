@@ -1,6 +1,6 @@
 {
-  "name": "SAFEguard Emergency Coordination",
-  "short_name": "SAFEguard",
+  "name": "SAFE YOU Emergency Coordination",
+  "short_name": "SAFE YOU",
   "description": "Mobile-first emergency coordination and trusted responder safety app (Simulated Demo)",
   "start_url": "/",
   "display": "standalone",
@@ -12,13 +12,25 @@
       "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "/icon.svg",
@@ -31,7 +43,7 @@
     {
       "name": "Send SOS",
       "short_name": "Send SOS",
-      "description": "Launch SAFEguard and start 5-second SOS countdown",
+      "description": "Launch SAFE YOU and start 5-second SOS countdown",
       "url": "/?action=sos",
       "icons": [
         {

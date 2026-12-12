@@ -107,13 +107,13 @@ export default function App() {
 
   const handleInstallApp = async () => {
     if (!installPromptEvent) {
-      showToast('Use your browser menu ("Add to Home Screen" / "Install app") to install SAFEguard.');
+      showToast('Use your browser menu ("Add to Home Screen" / "Install app") to install SAFE YOU.');
       return;
     }
     installPromptEvent.prompt();
     const choice = await installPromptEvent.userChoice;
     if (choice?.outcome === 'accepted') {
-      showToast('SAFEguard installed!');
+      showToast('SAFE YOU installed!');
       setInstallPromptEvent(null);
     }
   };
@@ -337,12 +337,10 @@ export default function App() {
         <div className="w-full max-w-md glass-card rounded-3xl p-6 space-y-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-blue-500/20 border border-blue-400/40 flex items-center justify-center">
-                <Shield className="w-7 h-7 text-blue-400" />
-              </div>
+              <img src="/icon.svg" alt="SAFE YOU logo" className="w-12 h-12 rounded-2xl border border-blue-400/40" />
               <div>
                 <h1 className="text-2xl font-bold tracking-tight">
-                  SAFE<span className="text-blue-400">guard</span>
+                  SAFE <span className="text-blue-400">YOU</span>
                 </h1>
                 <p className="text-xs text-slate-400">Emergency Coordination PWA (Demo)</p>
               </div>
@@ -454,10 +452,10 @@ export default function App() {
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-slate-800 bg-slate-950/70 p-4 justify-between">
         <div className="space-y-6">
           <div className="flex items-center gap-2.5 px-2">
-            <Shield className="w-7 h-7 text-blue-400" />
+            <img src="/icon.svg" alt="SAFE YOU" className="w-8 h-8 rounded-xl shrink-0" />
             <div>
-              <div className="font-bold text-lg leading-none">
-                SAFE<span className="text-blue-400">guard</span>
+              <div className="font-bold text-lg leading-none font-display">
+                SAFE <span className="text-blue-400">YOU</span>
               </div>
               <div className="text-[11px] text-slate-400 mt-0.5">{account?.name}</div>
             </div>
@@ -501,7 +499,7 @@ export default function App() {
         {/* Top Status Header */}
         <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#070B19]/90 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Shield className="w-5 h-5 text-blue-400 md:hidden shrink-0" />
+            <img src="/icon.svg" alt="SAFE YOU" className="w-6 h-6 rounded-lg md:hidden shrink-0" />
             <div className="truncate">
               <div className="text-sm font-semibold truncate">{account?.name}</div>
               <div className="text-[11px] text-slate-400 uppercase">{account?.role}</div>
@@ -1212,7 +1210,7 @@ export default function App() {
                 <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-700/70 text-xs text-slate-300 space-y-1">
                   <div className="font-semibold text-slate-200">Power-Button SOS Limitation</div>
                   <p className="text-slate-400">
-                    Web browsers cannot detect hardware power-button presses. SAFEguard does not fake power-button detection. A native app is required for hardware button triggers; you can separately enable your phone&apos;s built-in Emergency SOS in device settings.
+                    Web browsers cannot detect hardware power-button presses. SAFE YOU does not fake power-button detection. A native app is required for hardware button triggers; you can separately enable your phone&apos;s built-in Emergency SOS in device settings.
                   </p>
                 </div>
               </div>
@@ -1238,7 +1236,7 @@ export default function App() {
 
               <div className="glass-card rounded-2xl p-4 flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-sm font-semibold">Install SAFEguard App (PWA)</div>
+                  <div className="text-sm font-semibold">Install SAFE YOU App (PWA)</div>
                   <div className="text-xs text-slate-400">Add to Home Screen for standalone view &amp; Send SOS shortcut.</div>
                 </div>
                 <button

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'safeguard-shell-v2';
+const CACHE_NAME = 'safeguard-shell-v3';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

@@ -83,6 +83,6 @@ export function buildSmsPayload(userName, location, timestamp) {
     location?.lat && location?.lng
       ? `https://maps.google.com/?q=${location.lat.toFixed(5)},${location.lng.toFixed(5)}`
       : 'Unavailable';
-  const body = `SOS (SIMULATED): ${userName || 'SAFEguard User'} needs help. Last known location: ${lat}, ${lng} at ${timeStr}. Map: ${mapLink}`;
+  const body = `SOS (SIMULATED): ${userName || 'SAFE YOU User'} needs help. Last known location: ${lat}, ${lng} at ${timeStr}. Map: ${mapLink}`;
   return { lat, lng, timeStr, mapLink, body };
 }

@@ -1,9 +1,9 @@
-# SAFEguard — Mobile-First Emergency Coordination PWA (HackIgnite 1.0, PS04)
+# SAFE YOU — Mobile-First Emergency Coordination PWA (HackIgnite 1.0, PS04)
 
 > **Important Safety Notice**: All emergency dispatch, phone numbers, SMS fallbacks, and fake calls in this application are **SIMULATED**. Never use this demo for real emergencies or contact real emergency services.
 
 ## Overview
-SAFEguard is a mobile-first, installable Progressive Web App (PWA) designed for one-handed emergency coordination:
+SAFE YOU is a mobile-first, installable Progressive Web App (PWA) designed for one-handed emergency coordination:
 - **F1**: Trusted contacts CRUD (`PRIMARY` / `SECONDARY`) with validation, one-tap SOS with a 5-second Cancel countdown, double-tap guard, and no-contacts warning.
 - **F2**: Live location (`navigator.geolocation.watchPosition` + labeled Hubballi simulated route), accuracy, timestamp, Battery Status API (or labeled simulated value), breadcrumb trail, and `STALE` warning.
 - **F3**: Responder dashboard with incoming alerts, `Acknowledge`, `En Route`, `Resolve`, and live straight-line distance + ETA estimates.
@@ -68,7 +68,7 @@ Phones require trusted HTTPS for `navigator.geolocation` and Service Workers:
 ## Simulated Features & Limitations
 - **Simulated**: SMS dispatch/composer status, emergency notifications, `108`/`112` dispatch entries, `112` call in Demo Mode, fake call, Hubballi route traces, and battery fallback when `navigator.getBattery` is unavailable.
 - **Accident Detection Limitation**: Possible accident detection works **only while the app is open with the screen on**, and **can miss accidents or give false alarms**.
-- **Power-Button Limitation**: Web browsers cannot detect hardware power-button presses. SAFEguard never fakes power-button detection; a native app is required for that, and users can separately enable their phone's built-in Emergency SOS in device settings.
+- **Power-Button Limitation**: Web browsers cannot detect hardware power-button presses. SAFE YOU never fakes power-button detection; a native app is required for that, and users can separately enable their phone's built-in Emergency SOS in device settings.
 - **Browser Limitation**: Browser-based GPS updates and shake/triple-tap triggers only run while the app is open and active; continuous background GPS requires a native mobile app.
 - **Future Scope** (intentionally excluded from this build): Real police/911/112 dispatch, live audio/video streaming, hardware crash detection.
 

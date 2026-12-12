@@ -44,7 +44,7 @@ export default function LiveSiteQrCard() {
           Open on Your Phone
         </div>
         <p className="text-[11px] text-slate-400 leading-snug">
-          Scan to open this live SAFEguard site on mobile or another browser.
+          Scan to open this live SAFE YOU site on mobile or another browser.
         </p>
         <a
           href={siteUrl}
