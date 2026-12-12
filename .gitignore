@@ -4,3 +4,9 @@ server/data/*.json
 server/data/*.tmp
 .env
 .DS_Store
+
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
