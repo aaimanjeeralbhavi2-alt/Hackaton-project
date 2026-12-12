@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
+import { Clock } from 'lucide-react';
 
 const STEPS = ['active', 'acknowledged', 'en_route', 'resolved'];
 
@@ -82,4 +84,56 @@ export function GpsRadarSweep({ active = true }) {
       )}
     </div>
   );
+}
+
+export function EscalationCountdown({ deadlineAt, escalatedAt, isTest, status }) {
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    if (status !== 'active' || escalatedAt || isTest || !deadlineAt) return;
+    const id = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(id);
+  }, [status, escalatedAt, isTest, deadlineAt]);
+
+  if (isTest) {
+    return (
+      <div className="px-3 py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/35 text-xs text-cyan-200 flex items-center gap-2">
+        <Clock className="w-4 h-4 shrink-0" />
+        <span>Test Mode: escalation timer disabled</span>
+      </div>
+    );
+  }
+
+  if (escalatedAt) {
+    return (
+      <div className="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-400/45 text-xs text-amber-200 flex items-center gap-2 font-semibold">
+        <Clock className="w-4 h-4 shrink-0 text-amber-300" />
+        <span>Escalated to Secondary contacts at {new Date(escalatedAt).toLocaleTimeString()}</span>
+      </div>
+    );
+  }
+
+  if (status === 'acknowledged' || status === 'en_route') {
+    return (
+      <div className="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs text-emerald-200 flex items-center gap-2">
+        <Clock className="w-4 h-4 shrink-0 text-emerald-300" />
+        <span>Escalation timer stopped (responder acknowledged)</span>
+      </div>
+    );
+  }
+
+  if (status === 'active' && deadlineAt) {
+    const remainingSec = Math.max(0, Math.ceil((deadlineAt - now) / 1000));
+    return (
+      <div className="px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-100 flex items-center justify-between gap-2">
+        <span className="flex items-center gap-2">
+          <Clock className="w-4 h-4 text-amber-300 shrink-0 animate-pulse" />
+          <span>Escalates to Secondary contacts in</span>
+        </span>
+        <span className="font-mono font-bold text-sm text-amber-300">{remainingSec}s</span>
+      </div>
+    );
+  }
+
+  return null;
 }

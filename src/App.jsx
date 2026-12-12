@@ -41,7 +41,12 @@ import DemoControlPanel from './components/DemoControlPanel';
 import QuickCallBar from './components/QuickCallBar';
 import SensorDemoPanel from './components/SensorDemoPanel';
 import { ActionButton, SpringToggle } from './components/ActionButton';
-import { AlertStatusProgression, GpsRadarSweep, SuccessTick } from './components/StatusAnimations';
+import {
+  AlertStatusProgression,
+  EscalationCountdown,
+  GpsRadarSweep,
+  SuccessTick,
+} from './components/StatusAnimations';
 import { AreYouOkOverlay, BystanderOfflineScreen } from './components/AccidentOverlays';
 import {
   FakeCallOverlay,
@@ -711,6 +716,13 @@ export default function App() {
                       </div>
 
                       <AlertStatusProgression status={activeAlert.status} />
+
+                      <EscalationCountdown
+                        deadlineAt={activeAlert.escalationDeadlineAt}
+                        escalatedAt={activeAlert.escalatedAt}
+                        isTest={activeAlert.isTest}
+                        status={activeAlert.status}
+                      />
 
                       {/* Responder statuses with distance & ETA estimate */}
                       <div className="space-y-2">

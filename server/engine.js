@@ -321,6 +321,10 @@ export class SafeguardEngine {
       escalatedAt: null,
       escalatedTo: [],
       escalationWindowSeconds: this.getEffectiveEscalationSeconds(),
+      escalationDeadlineAt:
+        initialStatus === 'active' && !isTest
+          ? now + this.getEffectiveEscalationSeconds() * 1000
+          : null,
       sharingActive: initialStatus === 'active',
       acknowledgedBy: [],
       enRouteBy: [],
@@ -360,6 +364,11 @@ export class SafeguardEngine {
 
   onAlertActivated(alert) {
     const now = this.now();
+    if (!alert.isTest && !alert.escalationDeadlineAt && !alert.escalatedAt) {
+      alert.escalationDeadlineAt =
+        (alert.activatedAt || now) +
+        (alert.escalationWindowSeconds || this.getEffectiveEscalationSeconds()) * 1000;
+    }
     if (!alert.isTest) {
       alert.simulatedDispatch = [
         {
@@ -642,9 +651,11 @@ export class SafeguardEngine {
     this.clearEscalationTimer(alert.id);
     if (alert.isTest || alert.status !== 'active' || alert.escalatedAt) return;
 
-    const elapsedMs = this.now() - (alert.activatedAt || alert.createdAt);
     const totalMs = (alert.escalationWindowSeconds || this.getEffectiveEscalationSeconds()) * 1000;
-    const remainingMs = Math.max(10, totalMs - elapsedMs);
+    if (!alert.escalationDeadlineAt) {
+      alert.escalationDeadlineAt = (alert.activatedAt || alert.createdAt) + totalMs;
+    }
+    const remainingMs = Math.max(10, alert.escalationDeadlineAt - this.now());
 
     const timer = setTimeout(() => {
       this.escalationTimers.delete(alert.id);
@@ -671,6 +682,7 @@ export class SafeguardEngine {
 
     const secondary = this.getContacts(alert.userId).filter((c) => c.tier === 'SECONDARY');
     alert.escalatedAt = this.now();
+    alert.escalationDeadlineAt = null;
     alert.escalatedTo = secondary.map((c) => ({ id: c.id, name: c.name, responderId: c.responderId }));
     alert.updatedAt = this.now();
 

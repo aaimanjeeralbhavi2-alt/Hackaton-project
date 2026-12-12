@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import LiveMap from './LiveMap';
 import { ActionButton } from './ActionButton';
-import { AlertStatusProgression } from './StatusAnimations';
+import { AlertStatusProgression, EscalationCountdown } from './StatusAnimations';
 import { formatEta, formatTimeAgo } from '../lib/telemetry';
 
 export default function ResponderView({
@@ -321,6 +321,13 @@ export default function ResponderView({
 
               {/* Status progression */}
               <AlertStatusProgression status={selectedAlert.status} />
+
+              <EscalationCountdown
+                deadlineAt={selectedAlert.escalationDeadlineAt}
+                escalatedAt={selectedAlert.escalatedAt}
+                isTest={selectedAlert.isTest}
+                status={selectedAlert.status}
+              />
 
               {/* Actions */}
               {selectedAlert.status !== 'resolved' && selectedAlert.status !== 'cancelled' && (
