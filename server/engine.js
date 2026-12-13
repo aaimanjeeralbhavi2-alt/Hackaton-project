@@ -1,12 +1,14 @@
 import crypto from 'node:crypto';
 import { estimateEtaSeconds, haversineMeters, isValidCoord } from './geo.js';
 import { canTransition, isAlertOpen, transitionAlert } from './stateMachine.js';
+import { verifyFirebaseIdToken } from './firebaseAuth.js';
 
 export class SafeguardEngine {
   constructor(store, options = {}) {
     this.store = store;
     this.now = options.now || (() => Date.now());
     this.onBroadcast = options.onBroadcast || (() => {});
+    this.verifyFirebaseToken = options.verifyFirebaseToken || verifyFirebaseIdToken;
     this.escalationTimers = new Map();
     this.countdownTimers = new Map();
     this.journeyTimers = new Map();
@@ -69,6 +71,144 @@ export class SafeguardEngine {
       token,
       account: this.sanitizeAccount(account),
     };
+  }
+
+  /**
+   * Custom Demo sign-in: any name, role ('user'|'responder'), tier ('PRIMARY'|'SECONDARY').
+   * Always creates a unique account ID so same names NEVER share a session.
+   * Auto-links demo users to demo responders.
+   */
+  signInCustomDemo({ name, role = 'user', tier = 'PRIMARY' }) {
+    const cleanName = String(name || '').trim();
+    if (cleanName.length < 2) {
+      throw Object.assign(new Error('Name must be at least 2 characters'), { statusCode: 400 });
+    }
+    const cleanRole = role === 'responder' ? 'responder' : 'user';
+    const cleanTier = tier === 'SECONDARY' ? 'SECONDARY' : 'PRIMARY';
+    const now = this.now();
+    const id = `demo-${crypto.randomUUID().slice(0, 8)}`;
+    const fakePhone = `+91 90000 ${String(Math.floor(10000 + Math.random() * 89999))}`;
+
+    const account = {
+      id,
+      name: cleanName,
+      role: cleanRole,
+      isDemo: true,
+      phone: fakePhone,
+      pin: '1234',
+      duressPin: '9999',
+      onboardingDone: true,
+      ...(cleanRole === 'user'
+        ? {
+            lastKnownLocation: {
+              lat: 15.3647,
+              lng: 75.124,
+              accuracy: 18,
+              timestamp: now,
+              source: 'simulated',
+            },
+          }
+        : {
+            responderLocation: {
+              lat: 15.3685,
+              lng: 75.1225,
+              accuracy: 15,
+              timestamp: now,
+              source: 'simulated',
+            },
+          }),
+    };
+    this.state.accounts.push(account);
+
+    if (cleanRole === 'user') {
+      const demoResponders = this.state.accounts.filter(
+        (a) => a.isDemo && a.role === 'responder'
+      );
+      for (const resp of demoResponders) {
+        this.state.contacts.push({
+          id: `c-${crypto.randomUUID().slice(0, 8)}`,
+          userId: id,
+          responderId: resp.id,
+          name: resp.name,
+          phone: resp.phone,
+          relation: 'Demo Responder',
+          tier: resp.id === 'karan' ? 'SECONDARY' : 'PRIMARY',
+        });
+      }
+    } else {
+      const demoUsers = this.state.accounts.filter((a) => a.isDemo && a.role === 'user');
+      for (const u of demoUsers) {
+        this.state.contacts.push({
+          id: `c-${crypto.randomUUID().slice(0, 8)}`,
+          userId: u.id,
+          responderId: id,
+          name: cleanName,
+          phone: fakePhone,
+          relation: 'Demo Responder',
+          tier: cleanTier,
+        });
+      }
+    }
+
+    return this.signIn(id);
+  }
+
+  /**
+   * Real Firebase account sign-in: verifies ID token on the server.
+   * Completely isolated from Demo accounts (isDemo: false).
+   * New real users start with zero contacts and see nobody's location until linked.
+   */
+  async signInFirebase(idToken, requestedRole = 'user') {
+    const claims = await this.verifyFirebaseToken(idToken);
+    const id = `fb-${claims.uid}`;
+    let account = this.state.accounts.find((a) => a.id === id);
+    const now = this.now();
+
+    if (!account) {
+      const cleanRole = requestedRole === 'responder' ? 'responder' : 'user';
+      account = {
+        id,
+        firebaseUid: claims.uid,
+        name: claims.name || claims.email || claims.phone || 'SAFE YOU User',
+        email: claims.email || null,
+        emailVerified: Boolean(claims.emailVerified),
+        phone: claims.phone || '',
+        role: cleanRole,
+        isDemo: false,
+        pin: '1234',
+        duressPin: '9999',
+        onboardingDone: false,
+        ...(cleanRole === 'responder'
+          ? {
+              responderLocation: {
+                lat: 15.3647,
+                lng: 75.124,
+                accuracy: 20,
+                timestamp: now,
+                source: 'gps',
+              },
+            }
+          : {}),
+      };
+      this.state.accounts.push(account);
+    } else {
+      if (claims.email) account.email = claims.email;
+      if (claims.phone) account.phone = claims.phone;
+      if (claims.name) account.name = claims.name;
+      account.emailVerified = Boolean(claims.emailVerified);
+      if (requestedRole === 'responder' || requestedRole === 'user') {
+        account.role = requestedRole;
+      }
+    }
+
+    return this.signIn(account.id);
+  }
+
+  signOutToken(token) {
+    if (token && this.state.sessions[token]) {
+      delete this.state.sessions[token];
+      this.save();
+    }
   }
 
   authenticate(token) {
@@ -140,35 +280,45 @@ export class SafeguardEngine {
     return this.state.contacts.filter((c) => c.userId === userId);
   }
 
-  validateContactInput(data) {
+  validateContactInput(data, ownerAccount = null) {
     const name = String(data.name || '').trim();
     const phone = String(data.phone || '').trim();
+    const email = String(data.email || '').trim().toLowerCase();
     const tier = data.tier === 'SECONDARY' ? 'SECONDARY' : data.tier === 'PRIMARY' ? 'PRIMARY' : null;
     if (name.length < 2) {
       throw Object.assign(new Error('Contact name must be at least 2 characters'), { statusCode: 400 });
     }
     const digits = phone.replace(/\D/g, '');
-    if (digits.length < 7 || digits.length > 15) {
-      throw Object.assign(new Error('Enter a valid phone number (7-15 digits)'), { statusCode: 400 });
+    if (!email && (digits.length < 7 || digits.length > 15)) {
+      throw Object.assign(new Error('Enter a valid phone number (7-15 digits) or registered email'), { statusCode: 400 });
     }
     if (!tier) {
       throw Object.assign(new Error('Contact tier must be PRIMARY or SECONDARY'), { statusCode: 400 });
     }
-    // Match seeded responder by phone if available
-    const matchedResponder = this.state.accounts.find(
-      (a) => a.role === 'responder' && a.phone.replace(/\D/g, '') === digits
-    );
+
+    // Strict isolation: Demo users only match Demo accounts; Real users only match Real accounts
+    const ownerIsDemo = ownerAccount ? Boolean(ownerAccount.isDemo) : true;
+    const matchedResponder = this.state.accounts.find((a) => {
+      if (Boolean(a.isDemo) !== ownerIsDemo) return false;
+      if (a.role !== 'responder') return false;
+      if (email && a.email && a.email.toLowerCase() === email) return true;
+      if (digits && a.phone && a.phone.replace(/\D/g, '') === digits) return true;
+      return false;
+    });
+
     return {
       name,
       phone,
+      email: email || null,
       relation: String(data.relation || 'Trusted Contact').trim() || 'Trusted Contact',
       tier,
-      responderId: data.responderId || matchedResponder?.id || null,
+      responderId: matchedResponder?.id || (ownerIsDemo ? data.responderId || null : null),
     };
   }
 
   addContact(userId, data) {
-    const valid = this.validateContactInput(data);
+    const owner = this.getAccount(userId);
+    const valid = this.validateContactInput(data, owner);
     const contact = {
       id: `c-${crypto.randomUUID().slice(0, 8)}`,
       userId,
@@ -181,9 +331,10 @@ export class SafeguardEngine {
   }
 
   updateContact(userId, contactId, data) {
+    const owner = this.getAccount(userId);
     const contact = this.state.contacts.find((c) => c.id === contactId && c.userId === userId);
     if (!contact) throw Object.assign(new Error('Contact not found'), { statusCode: 404 });
-    const valid = this.validateContactInput({ ...contact, ...data });
+    const valid = this.validateContactInput({ ...contact, ...data }, owner);
     Object.assign(contact, valid);
     this.save();
     this.onBroadcast();
@@ -203,12 +354,19 @@ export class SafeguardEngine {
 
   getAuthorizedTierForResponder(responderId, userId) {
     const responder = this.getAccount(responderId);
-    if (!responder) return null;
-    const responderDigits = responder.phone.replace(/\D/g, '');
+    const owner = this.getAccount(userId);
+    if (!responder || !owner) return null;
+    // Complete isolation between Demo and Real accounts
+    if (Boolean(responder.isDemo) !== Boolean(owner.isDemo)) return null;
+
+    const responderDigits = (responder.phone || '').replace(/\D/g, '');
+    const responderEmail = (responder.email || '').trim().toLowerCase();
     const matches = this.state.contacts.filter(
       (c) =>
         c.userId === userId &&
-        (c.responderId === responderId || c.phone.replace(/\D/g, '') === responderDigits)
+        (c.responderId === responderId ||
+          (responderDigits && (c.phone || '').replace(/\D/g, '') === responderDigits) ||
+          (responderEmail && (c.email || '').trim().toLowerCase() === responderEmail))
     );
     if (!matches.length) return null;
     if (matches.some((m) => m.tier === 'PRIMARY')) return 'PRIMARY';
@@ -222,7 +380,11 @@ export class SafeguardEngine {
     if (alert.status === 'countdown' || !alert.activatedAt) return false;
 
     const viewer = this.getAccount(viewerId);
-    if (viewer?.role === 'ambulance') {
+    const owner = this.getAccount(alert.userId);
+    if (!viewer || !owner) return false;
+    if (Boolean(viewer.isDemo) !== Boolean(owner.isDemo)) return false;
+
+    if (viewer.role === 'ambulance') {
       // Ambulance dispatcher only sees active accident incidents (and loses access once resolved/cancelled)
       return Boolean(alert.possibleAccident && !alert.isTest && isAlertOpen(alert));
     }
@@ -753,6 +915,8 @@ export class SafeguardEngine {
 
   assignToIncident(alert) {
     if (alert.isTest || !isValidCoord(alert.location)) return null;
+    const owner = this.getAccount(alert.userId);
+    const ownerIsDemo = Boolean(owner?.isDemo);
     const radius = this.state.config.incidentRadiusMeters;
     const windowMs = this.state.config.incidentWindowSeconds * 1000;
     const alertTime = alert.activatedAt || alert.createdAt;
@@ -761,7 +925,11 @@ export class SafeguardEngine {
       if (inc.status !== 'open') continue;
       const members = inc.alertIds
         .map((id) => this.state.alerts.find((a) => a.id === id))
-        .filter((a) => a && isAlertOpen(a) && isValidCoord(a.location));
+        .filter((a) => {
+          if (!a || !isAlertOpen(a) || !isValidCoord(a.location)) return false;
+          const mOwner = this.getAccount(a.userId);
+          return Boolean(mOwner?.isDemo) === ownerIsDemo;
+        });
 
       const matches = members.some((m) => {
         const dist = haversineMeters(

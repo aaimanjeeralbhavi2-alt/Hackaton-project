@@ -69,6 +69,7 @@ export function createAppServer(options = {}) {
   const engine = new SafeguardEngine(store, {
     now: options.now,
     onBroadcast: broadcastAll,
+    verifyFirebaseToken: options.verifyFirebaseToken,
   });
   engine.init();
 
@@ -81,19 +82,21 @@ export function createAppServer(options = {}) {
       return sendJson(res, 200, { ok: true, time: engine.now() });
     }
 
-    // List demo accounts for sign-in selector (no sensitive secrets)
+    // List seeded demo accounts for quick sign-in buttons (never exposes real users)
     if (pathname === '/api/accounts' && req.method === 'GET') {
       return sendJson(res, 200, {
-        accounts: engine.state.accounts.map((a) => ({
-          id: a.id,
-          name: a.name,
-          role: a.role,
-          phone: a.phone,
-        })),
+        accounts: engine.state.accounts
+          .filter((a) => a.isDemo && !a.id.startsWith('demo-'))
+          .map((a) => ({
+            id: a.id,
+            name: a.name,
+            role: a.role,
+            phone: a.phone,
+          })),
       });
     }
 
-    // Sign in -> returns token
+    // Demo quick sign-in -> returns token
     if (pathname === '/api/auth/signin' && req.method === 'POST') {
       try {
         const body = await parseJsonBody(req);
@@ -102,6 +105,36 @@ export function createAppServer(options = {}) {
       } catch (err) {
         return sendJson(res, err.statusCode || 400, { error: err.message });
       }
+    }
+
+    // Custom Demo sign-in (any name, role, tier; unique session per sign-in)
+    if (pathname === '/api/auth/demo' && req.method === 'POST') {
+      try {
+        const body = await parseJsonBody(req);
+        const result = engine.signInCustomDemo(body);
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, err.statusCode || 400, { error: err.message });
+      }
+    }
+
+    // Real Firebase Auth sign-in (verifies ID token on server)
+    if (pathname === '/api/auth/firebase' && req.method === 'POST') {
+      try {
+        const body = await parseJsonBody(req);
+        const result = await engine.signInFirebase(body.idToken, body.role);
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, err.statusCode || 401, { error: err.message });
+      }
+    }
+
+    // Sign out
+    if (pathname === '/api/auth/signout' && req.method === 'POST') {
+      const authHeader = req.headers.authorization || '';
+      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      engine.signOutToken(token);
+      return sendJson(res, 200, { ok: true });
     }
 
     // Protected API routes

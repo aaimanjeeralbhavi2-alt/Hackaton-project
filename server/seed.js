@@ -34,6 +34,7 @@ export function createSeedState() {
         id: 'asha',
         name: 'Asha Rao',
         role: 'user',
+        isDemo: true,
         phone: '+91 90000 10001',
         pin: '1234',
         duressPin: '9999',
@@ -52,6 +53,7 @@ export function createSeedState() {
         id: 'ravi',
         name: 'Ravi Kumar',
         role: 'user',
+        isDemo: true,
         phone: '+91 90000 10002',
         pin: '1234',
         duressPin: '9999',
@@ -70,6 +72,7 @@ export function createSeedState() {
         id: 'meera',
         name: 'Meera Nair',
         role: 'responder',
+        isDemo: true,
         phone: '+91 90000 20001',
         onboardingDone: true,
         responderLocation: {
@@ -84,6 +87,7 @@ export function createSeedState() {
         id: 'karan',
         name: 'Karan Desai',
         role: 'responder',
+        isDemo: true,
         phone: '+91 90000 20002',
         onboardingDone: true,
         responderLocation: {
@@ -98,6 +102,7 @@ export function createSeedState() {
         id: 'priya',
         name: 'Priya Joshi',
         role: 'responder',
+        isDemo: true,
         phone: '+91 90000 20003',
         onboardingDone: true,
         responderLocation: {
@@ -112,6 +117,7 @@ export function createSeedState() {
         id: 'ambulance',
         name: 'Ambulance 108 (Simulated)',
         role: 'ambulance',
+        isDemo: true,
         phone: '108 (SIMULATED)',
         onboardingDone: true,
         responderLocation: {

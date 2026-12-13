@@ -24,7 +24,24 @@ describe('SAFEguard Backend & State Machine', () => {
 
   beforeEach(async () => {
     dataFile = tempStateFile();
-    app = createAppServer({ dataPath: dataFile });
+    app = createAppServer({
+      dataPath: dataFile,
+      verifyFirebaseToken: async (idToken) => {
+        if (!idToken || !idToken.startsWith('mock-fb:')) {
+          const err = new Error('Invalid Firebase ID token');
+          err.statusCode = 401;
+          throw err;
+        }
+        const [, uid, email, phone] = idToken.split(':');
+        return {
+          uid,
+          email: email || `${uid}@example.com`,
+          emailVerified: true,
+          phone: phone || null,
+          name: `Real ${uid}`,
+        };
+      },
+    });
     await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
     const addr = app.server.address();
     baseUrl = `http://127.0.0.1:${addr.port}`;
@@ -703,5 +720,73 @@ describe('SAFEguard Backend & State Machine', () => {
     assert.equal(refreshedAlert.status, 'acknowledged');
     assert.ok(refreshedAlert.events.length >= 2);
     assert.ok(refreshedAlert.events.some((e) => e.type === 'responder_acknowledge'));
+  });
+
+  it('account isolation: same-name custom demos stay separate; demo vs real never mix; real links by email/phone', async () => {
+    // 1. Two custom demo accounts with the same name "Alex" get different accounts & sessions
+    const d1 = await fetch(`${baseUrl}/api/auth/demo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Alex', role: 'user' }),
+    }).then((r) => r.json());
+    const d2 = await fetch(`${baseUrl}/api/auth/demo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Alex', role: 'user' }),
+    }).then((r) => r.json());
+    assert.notEqual(d1.account.id, d2.account.id);
+    assert.notEqual(d1.token, d2.token);
+
+    // 2. Real Firebase user & real responder start isolated (0 contacts, see nobody's alerts)
+    const realUser = await fetch(`${baseUrl}/api/auth/firebase`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: 'mock-fb:u1:u1@test.com:+919876500001', role: 'user' }),
+    }).then((r) => r.json());
+    const realResp = await fetch(`${baseUrl}/api/auth/firebase`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: 'mock-fb:r1:r1@test.com:+919876500002', role: 'responder' }),
+    }).then((r) => r.json());
+    const asha = await signIn('asha');
+    const meera = await signIn('meera');
+
+    // Demo Asha triggers SOS -> realResp must NOT see it; realUser triggers SOS -> demo Meera must NOT see it
+    await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ location: { lat: 15.3647, lng: 75.124, accuracy: 10, source: 'gps' } }),
+    });
+    const realSos = await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${realUser.token}` },
+      body: JSON.stringify({ location: { lat: 15.3647, lng: 75.124, accuracy: 10, source: 'gps' } }),
+    }).then((r) => r.json());
+
+    // Before linking, realResp sees 0 alerts
+    let realRespSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${realResp.token}` },
+    }).then((r) => r.json());
+    assert.equal(realRespSnap.alerts.length, 0);
+
+    // Demo Meera sees ONLY Asha's alert, NOT realUser's alert
+    const meeraSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${meera.token}` },
+    }).then((r) => r.json());
+    assert.equal(meeraSnap.alerts.length, 1);
+    assert.equal(meeraSnap.alerts[0].userId, 'asha');
+
+    // Real user links real responder by registered email -> now realResp sees realSos (and still not Asha!)
+    await fetch(`${baseUrl}/api/contacts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${realUser.token}` },
+      body: JSON.stringify({ name: 'Real R1', email: 'r1@test.com', phone: '', tier: 'PRIMARY' }),
+    });
+
+    realRespSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${realResp.token}` },
+    }).then((r) => r.json());
+    assert.equal(realRespSnap.alerts.length, 1);
+    assert.equal(realRespSnap.alerts[0].id, realSos.alert.id);
   });
 });

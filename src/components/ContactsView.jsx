@@ -6,6 +6,7 @@ export default function ContactsView({ contacts = [], token, simulateOffline, on
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [relation, setRelation] = useState('');
   const [tier, setTier] = useState('PRIMARY');
   const [formError, setFormError] = useState('');
@@ -15,6 +16,7 @@ export default function ContactsView({ contacts = [], token, simulateOffline, on
     setEditingId(null);
     setName('');
     setPhone('');
+    setEmail('');
     setRelation('');
     setTier('PRIMARY');
     setFormError('');
@@ -23,7 +25,8 @@ export default function ContactsView({ contacts = [], token, simulateOffline, on
   const startEdit = (c) => {
     setEditingId(c.id);
     setName(c.name);
-    setPhone(c.phone);
+    setPhone(c.phone || '');
+    setEmail(c.email || '');
     setRelation(c.relation || '');
     setTier(c.tier);
     setFormError('');
@@ -37,26 +40,33 @@ export default function ContactsView({ contacts = [], token, simulateOffline, on
       setFormError('Name must be at least 2 characters.');
       return;
     }
-    if (digits.length < 7 || digits.length > 15) {
-      setFormError('Enter a valid phone number (7–15 digits).');
+    if (!email.trim() && (digits.length < 7 || digits.length > 15)) {
+      setFormError('Enter a valid phone number (7–15 digits) or registered email.');
       return;
     }
 
     setSaving(true);
     try {
+      const payload = {
+        name: name.trim(),
+        phone: phone.trim(),
+        email: email.trim(),
+        relation: relation.trim(),
+        tier,
+      };
       if (editingId) {
         await apiRequest(`/api/contacts/${editingId}`, {
           method: 'PATCH',
           token,
           simulateOffline,
-          body: { name: name.trim(), phone: phone.trim(), relation: relation.trim(), tier },
+          body: payload,
         });
       } else {
         await apiRequest('/api/contacts', {
           method: 'POST',
           token,
           simulateOffline,
-          body: { name: name.trim(), phone: phone.trim(), relation: relation.trim(), tier },
+          body: payload,
         });
       }
       resetForm();
@@ -187,12 +197,22 @@ export default function ContactsView({ contacts = [], token, simulateOffline, on
             />
           </label>
           <label className="block text-xs text-slate-300 space-y-1">
-            <span>Phone Number (Demo)</span>
+            <span>Phone Number</span>
             <input
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+91 90000 20001"
+              className="w-full min-h-[48px] px-3 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500"
+            />
+          </label>
+          <label className="block text-xs text-slate-300 space-y-1">
+            <span>Registered Email (for Real Accounts)</span>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="responder@example.com"
               className="w-full min-h-[48px] px-3 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500"
             />
           </label>

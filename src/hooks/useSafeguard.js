@@ -15,6 +15,7 @@ import {
   triggerHaptic,
 } from '../lib/telemetry';
 import { fetchOpenMeteoWeather, getCachedWeather } from '../lib/weather';
+import { firebaseSignOut } from '../lib/firebase';
 
 export function useSafeguard() {
   const [session, setSession] = useState(() => getStoredSession());
@@ -418,14 +419,59 @@ export function useSafeguard() {
     [simulateOffline]
   );
 
-  const signOut = useCallback(() => {
+  const signInCustomDemo = useCallback(
+    async ({ name, role, tier }) => {
+      setError(null);
+      const data = await apiRequest('/api/auth/demo', {
+        method: 'POST',
+        simulateOffline,
+        body: { name, role, tier },
+      });
+      setSession(data);
+      setStoredSession(data);
+      setOfflineQueue(getOfflineQueue(data.account.id));
+      setDuressHiddenIds([]);
+      const snap = await apiRequest('/api/snapshot', { token: data.token, simulateOffline });
+      setSnapshot(snap);
+      saveCachedSnapshot(data.account.id, snap);
+      return data;
+    },
+    [simulateOffline]
+  );
+
+  const signInFirebase = useCallback(
+    async (idToken, role = 'user') => {
+      setError(null);
+      const data = await apiRequest('/api/auth/firebase', {
+        method: 'POST',
+        simulateOffline,
+        body: { idToken, role },
+      });
+      setSession(data);
+      setStoredSession(data);
+      setOfflineQueue(getOfflineQueue(data.account.id));
+      setDuressHiddenIds([]);
+      const snap = await apiRequest('/api/snapshot', { token: data.token, simulateOffline });
+      setSnapshot(snap);
+      saveCachedSnapshot(data.account.id, snap);
+      return data;
+    },
+    [simulateOffline]
+  );
+
+  const signOut = useCallback(async () => {
     if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
     setCountdown(null);
+    setError(null);
+    if (session?.token) {
+      apiRequest('/api/auth/signout', { method: 'POST', token: session.token }).catch(() => {});
+    }
+    await firebaseSignOut();
     setSession(null);
     setStoredSession(null);
     setSnapshot(null);
     setDuressHiddenIds([]);
-  }, []);
+  }, [session?.token]);
 
   const dispatchSosNow = useCallback(
     async (options = {}) => {
@@ -601,6 +647,8 @@ export function useSafeguard() {
     myActiveJourney,
     journeyNearDestination,
     signIn,
+    signInCustomDemo,
+    signInFirebase,
     signOut,
     refreshSnapshot,
     stopSharing,
