@@ -11,11 +11,13 @@ import {
   ShieldAlert,
   ShieldCheck,
   Users,
+  Volume2,
 } from 'lucide-react';
 import LiveMap from './LiveMap';
 import { ActionButton } from './ActionButton';
 import { AlertStatusProgression, AlertTimeline, EscalationCountdown } from './StatusAnimations';
 import { formatEta, formatTimeAgo } from '../lib/telemetry';
+import { useResponderAlarm } from '../hooks/useResponderAlarm';
 
 export default function ResponderView({
   account,
@@ -26,6 +28,22 @@ export default function ResponderView({
   onAction,
 }) {
   const [selectedAlertId, setSelectedAlertId] = useState(null);
+  const {
+    alarmAlert,
+    soundEnabled,
+    notifPermission,
+    enableAlertSound,
+    stopAlarm,
+  } = useResponderAlarm(alerts);
+
+  const handleResponderAction = async (alertId, action) => {
+    if (action === 'acknowledge' || action === 'resolve') {
+      if (alarmAlert?.id === alertId) {
+        stopAlarm();
+      }
+    }
+    await onAction(alertId, action);
+  };
 
   const openAlerts = alerts.filter((a) => a.status !== 'resolved' && a.status !== 'cancelled');
   const selectedAlert =
@@ -52,6 +70,100 @@ export default function ResponderView({
 
   return (
     <div className="space-y-5">
+      {/* Full-Screen Emergency Warning Overlay */}
+      {alarmAlert && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="responder-alarm-title"
+          className="fixed inset-0 z-50 bg-red-950/95 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-sm rounded-3xl bg-slate-950/90 border-2 border-red-500 p-6 text-center space-y-5 shadow-[0_0_60px_rgba(239,68,68,0.55)]">
+            <div className="mx-auto w-16 h-16 rounded-2xl bg-red-600/30 border border-red-400/60 flex items-center justify-center animate-pulse">
+              <AlertOctagon className="w-9 h-9 text-red-400" />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                <span className="px-3 py-1 rounded-full bg-red-600 text-white text-xs font-extrabold uppercase tracking-wider">
+                  {alarmAlert.escalatedAt ? 'Escalated Emergency' : 'Emergency Alert'}
+                </span>
+                {alarmAlert.underDuress && (
+                  <span className="px-2.5 py-1 rounded-full bg-amber-500 text-slate-950 text-xs font-extrabold uppercase">
+                    Under Duress
+                  </span>
+                )}
+              </div>
+
+              <h2 id="responder-alarm-title" className="text-3xl font-extrabold text-white break-words">
+                {alarmAlert.userName}
+              </h2>
+
+              <p className="text-sm text-red-100">
+                {alarmAlert.possibleAccident
+                  ? 'Possible accident detected — immediate response needed.'
+                  : 'Triggered an SOS emergency alert.'}
+              </p>
+
+              {alarmAlert.location?.lat && alarmAlert.location?.lng && (
+                <p className="text-xs text-slate-300 font-mono">
+                  {alarmAlert.location.lat.toFixed(4)}, {alarmAlert.location.lng.toFixed(4)}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedAlertId(alarmAlert.id);
+                  handleResponderAction(alarmAlert.id, 'acknowledge');
+                }}
+                className="w-full min-h-[56px] px-5 py-3.5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white text-base font-extrabold shadow-lg shadow-red-600/40 flex items-center justify-center gap-2 transition active:scale-[0.98]"
+              >
+                <ShieldAlert className="w-5 h-5" />
+                Acknowledge
+              </button>
+
+              {!soundEnabled && (
+                <button
+                  type="button"
+                  onClick={enableAlertSound}
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-xs font-bold flex items-center justify-center gap-2"
+                >
+                  <Volume2 className="w-4 h-4" />
+                  Enable alert sound
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Alert Sound & Notification Bar */}
+      <div className="glass-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="text-xs text-slate-300">
+          <div className="font-semibold text-white">Responder Alarm &amp; Notifications</div>
+          <div className="text-slate-400 mt-0.5">
+            {soundEnabled
+              ? 'Alert sound active for new & escalated alerts.'
+              : 'Tap to allow loud alarm audio on this device.'}
+            {notifPermission === 'granted' && ' • Background alerts enabled'}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={enableAlertSound}
+          className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold border flex items-center gap-2 transition ${
+            soundEnabled
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+              : 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/60 text-amber-200 animate-pulse'
+          }`}
+        >
+          <Volume2 className="w-4 h-4" />
+          {soundEnabled ? 'Alert sound enabled' : 'Enable alert sound'}
+        </button>
+      </div>
       {isAmbulance && (
         <div className="p-4 rounded-2xl bg-red-600/20 border border-red-500/50 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -337,20 +449,20 @@ export default function ResponderView({
                     icon={ShieldAlert}
                     label="Acknowledge"
                     disabled={selectedAlert.status !== 'active'}
-                    onClick={() => onAction(selectedAlert.id, 'acknowledge')}
+                    onClick={() => handleResponderAction(selectedAlert.id, 'acknowledge')}
                   />
                   <ActionButton
                     variant="amber"
                     icon={Navigation}
                     label="En Route"
                     disabled={selectedAlert.status === 'en_route'}
-                    onClick={() => onAction(selectedAlert.id, 'en_route')}
+                    onClick={() => handleResponderAction(selectedAlert.id, 'en_route')}
                   />
                   <ActionButton
                     variant="call"
                     icon={CheckCircle2}
                     label="Resolve"
-                    onClick={() => onAction(selectedAlert.id, 'resolve')}
+                    onClick={() => handleResponderAction(selectedAlert.id, 'resolve')}
                   />
                 </div>
               )}
