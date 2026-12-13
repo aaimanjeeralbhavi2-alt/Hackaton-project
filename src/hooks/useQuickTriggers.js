@@ -1,5 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SHAKE_THRESHOLDS, createShakeDetector } from '../lib/shakeDetector';
+import {
+  SHAKE_THRESHOLDS,
+  computeAccelerationDelta,
+  createShakeDetector,
+} from '../lib/shakeDetector';
+
+function readAcceleration(event) {
+  const linear = event.acceleration;
+  if (
+    linear &&
+    (linear.x !== null || linear.y !== null || linear.z !== null) &&
+    (linear.x !== undefined || linear.y !== undefined || linear.z !== undefined)
+  ) {
+    return { x: linear.x || 0, y: linear.y || 0, z: linear.z || 0 };
+  }
+  const withGravity = event.accelerationIncludingGravity;
+  if (withGravity) {
+    return {
+      x: withGravity.x || 0,
+      y: withGravity.y || 0,
+      z: withGravity.z || 0,
+    };
+  }
+  return null;
+}
 
 export function useQuickTriggers({ enabledForUser, onTriggerSos }) {
   const [shakeEnabled, setShakeEnabled] = useState(false);
@@ -10,6 +34,8 @@ export function useQuickTriggers({ enabledForUser, onTriggerSos }) {
 
   const tapTimestampsRef = useRef([]);
   const shakeResetTimerRef = useRef(null);
+  const onTriggerSosRef = useRef(onTriggerSos);
+  onTriggerSosRef.current = onTriggerSos;
 
   // Triple-tap handler (3 taps within 900ms)
   const handleSosZoneTap = useCallback(() => {
@@ -22,7 +48,7 @@ export function useQuickTriggers({ enabledForUser, onTriggerSos }) {
     if (recent.length >= 3) {
       tapTimestampsRef.current = [];
       setTripleTapCount(0);
-      onTriggerSos({ source: 'triple_tap' });
+      onTriggerSosRef.current({ source: 'triple_tap' });
     } else {
       setTimeout(() => {
         const cur = Date.now();
@@ -30,7 +56,7 @@ export function useQuickTriggers({ enabledForUser, onTriggerSos }) {
         setTripleTapCount(tapTimestampsRef.current.length);
       }, 950);
     }
-  }, [onTriggerSos]);
+  }, []);
 
   const toggleShake = useCallback(async (nextValue) => {
     if (!nextValue) {
@@ -77,16 +103,18 @@ export function useQuickTriggers({ enabledForUser, onTriggerSos }) {
     const threshold = SHAKE_THRESHOLDS[shakeSensitivity] || SHAKE_THRESHOLDS.medium;
     const detector = createShakeDetector({
       threshold,
-      cooldownMs: 300,
-      windowMs: 2000,
+      cooldownMs: 250,
+      windowMs: 3000,
       requiredShakes: 3,
     });
+    let prevAcc = null;
 
     const onMotion = (event) => {
-      const acc = event.accelerationIncludingGravity || event.acceleration;
-      if (!acc) return;
-      const mag = Math.sqrt((acc.x || 0) ** 2 + (acc.y || 0) ** 2 + (acc.z || 0) ** 2);
-      const delta = event.accelerationIncludingGravity ? Math.abs(mag - 9.81) : mag;
+      const currAcc = readAcceleration(event);
+      if (!currAcc) return;
+      const delta = computeAccelerationDelta(prevAcc, currAcc);
+      prevAcc = currAcc;
+
       const now = Date.now();
       const result = detector.processReading(delta, now);
 
@@ -98,7 +126,7 @@ export function useQuickTriggers({ enabledForUser, onTriggerSos }) {
           shakeResetTimerRef.current = null;
         }
         setShakeCount(0);
-        onTriggerSos({ source: 'shake_trigger' });
+        onTriggerSosRef.current({ source: 'shake_trigger' });
       } else if (result.count > 0) {
         setShakeCount(result.count);
         if (result.count === 1) {
@@ -107,7 +135,7 @@ export function useQuickTriggers({ enabledForUser, onTriggerSos }) {
             detector.reset();
             setShakeCount(0);
             shakeResetTimerRef.current = null;
-          }, 2050);
+          }, 3050);
         }
       } else {
         setShakeCount(0);
@@ -122,7 +150,7 @@ export function useQuickTriggers({ enabledForUser, onTriggerSos }) {
         shakeResetTimerRef.current = null;
       }
     };
-  }, [enabledForUser, shakeEnabled, shakeSensitivity, onTriggerSos]);
+  }, [enabledForUser, shakeEnabled, shakeSensitivity]);
 
   return {
     shakeEnabled,

@@ -948,7 +948,7 @@ export default function App() {
                     >
                       <span>Shake {quickTriggers.shakeCount} of 3</span>
                       <span className="text-[11px] font-normal text-amber-100">
-                        Shake {3 - quickTriggers.shakeCount} more time{3 - quickTriggers.shakeCount === 1 ? '' : 's'} within 2s
+                        Shake {3 - quickTriggers.shakeCount} more time{3 - quickTriggers.shakeCount === 1 ? '' : 's'} within 3s
                       </span>
                     </div>
                   )}
@@ -1257,7 +1257,7 @@ export default function App() {
                   <div>
                     <div className="text-sm font-semibold text-slate-200">Shake to Trigger SOS (Opt-in)</div>
                     <div className="text-xs text-slate-400">
-                      Requires 3 separate strong shakes within 2 seconds. Works only while the app is open with the screen on.
+                      Requires 3 separate moderate shakes within 3 seconds. Works only while the app is open with the screen on.
                       {quickTriggers.motionPermission === 'denied' && ' (Motion permission denied)'}
                       {quickTriggers.motionPermission === 'unsupported' && ' (Motion sensor unavailable)'}
                     </div>
