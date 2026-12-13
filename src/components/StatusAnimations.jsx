@@ -86,6 +86,31 @@ export function GpsRadarSweep({ active = true }) {
   );
 }
 
+export function WhoSawMyLocationLog({ log = [] }) {
+  return (
+    <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-700/70 space-y-2 text-xs" aria-label="Who saw my location">
+      <div className="font-semibold text-blue-300 flex items-center gap-1.5">
+        <Eye className="w-3.5 h-3.5" />
+        Who Saw My Location (Only Visible to You)
+      </div>
+      {log.length === 0 ? (
+        <div className="text-slate-400">No responder has viewed your live location yet.</div>
+      ) : (
+        <div className="space-y-1 max-h-28 overflow-y-auto">
+          {[...log].reverse().map((entry, idx) => (
+            <div key={idx} className="flex items-center justify-between gap-2 text-slate-200">
+              <span className="truncate">{entry.responderName}</span>
+              <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                {new Date(entry.timestamp).toLocaleTimeString()}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function EscalationCountdown({ deadlineAt, escalatedAt, isTest, status }) {
   const [now, setNow] = useState(Date.now());
 

@@ -1256,6 +1256,25 @@ export class SafeguardEngine {
     const owner = this.getAccount(alert.userId);
     const allowLiveLoc = isOwner || (alert.sharingActive && isAlertOpen(alert));
 
+    // Part 2.1: Record "Who saw my location" access log when an authorized responder views live location
+    if (!isOwner && allowLiveLoc && isValidCoord(alert.location)) {
+      if (!Array.isArray(alert.locationAccessLog)) alert.locationAccessLog = [];
+      const now = this.now();
+      const lastForViewer = [...alert.locationAccessLog]
+        .reverse()
+        .find((entry) => entry.responderId === viewerId);
+      if (!lastForViewer || now - lastForViewer.timestamp >= 10000) {
+        alert.locationAccessLog.push({
+          responderId: viewerId,
+          responderName: viewer?.name || viewerId,
+          timestamp: now,
+        });
+        if (alert.locationAccessLog.length > 50) {
+          alert.locationAccessLog.shift();
+        }
+      }
+    }
+
     // Compute responder status, distance, and ETA estimate for authorized responders
     const contacts = this.getContacts(alert.userId);
     const responderStatuses = contacts
@@ -1334,6 +1353,7 @@ export class SafeguardEngine {
               medicalNotes: owner?.medicalNotes || null,
             }
           : null,
+      locationAccessLog: isOwner ? alert.locationAccessLog || [] : undefined,
       responderStatuses,
     };
   }

@@ -789,4 +789,30 @@ describe('SAFEguard Backend & State Machine', () => {
     assert.equal(realRespSnap.alerts.length, 1);
     assert.equal(realRespSnap.alerts[0].id, realSos.alert.id);
   });
+
+  it('location access log ("Who saw my location") records responder name & time, visible only to owner', async () => {
+    const asha = await signIn('asha');
+    const meera = await signIn('meera');
+
+    await fetch(`${baseUrl}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${asha.token}` },
+      body: JSON.stringify({ location: { lat: 15.3647, lng: 75.124, accuracy: 10, source: 'gps' } }),
+    });
+
+    // Meera views the active alert location -> access log records Meera Nair + timestamp,
+    // and Meera's own snapshot does NOT include locationAccessLog.
+    const meeraSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${meera.token}` },
+    }).then((r) => r.json());
+    assert.equal(meeraSnap.alerts[0].locationAccessLog, undefined);
+
+    // Owner Asha sees Meera Nair + timestamp in locationAccessLog
+    const ashaSnap = await fetch(`${baseUrl}/api/snapshot`, {
+      headers: { Authorization: `Bearer ${asha.token}` },
+    }).then((r) => r.json());
+    assert.equal(ashaSnap.alerts[0].locationAccessLog.length, 1);
+    assert.equal(ashaSnap.alerts[0].locationAccessLog[0].responderName, 'Meera Nair');
+    assert.ok(ashaSnap.alerts[0].locationAccessLog[0].timestamp > 0);
+  });
 });
