@@ -3,8 +3,11 @@ import {
   apiRequest,
   getCachedSnapshot,
   getOfflineQueue,
+  getSavedFirebaseRole,
   getStoredSession,
+  reauthDemoSession,
   saveCachedSnapshot,
+  saveFirebaseRole,
   saveOfflineQueue,
   setStoredSession,
 } from '../lib/api';
@@ -15,7 +18,7 @@ import {
   triggerHaptic,
 } from '../lib/telemetry';
 import { fetchOpenMeteoWeather, getCachedWeather } from '../lib/weather';
-import { firebaseSignOut } from '../lib/firebase';
+import { firebaseSignOut, getFirebaseAuth, onFirebaseAuthChange } from '../lib/firebase';
 
 export function useSafeguard() {
   const [session, setSession] = useState(() => getStoredSession());
@@ -56,6 +59,7 @@ export function useSafeguard() {
   const simIndexRef = useRef(0);
   const wsRef = useRef(null);
   const reconnectAttemptRef = useRef(0);
+  const reauthInFlightRef = useRef(false);
 
   const isOffline = !browserOnline || simulateOffline || (!wsConnected && Boolean(session));
 
@@ -126,6 +130,79 @@ export function useSafeguard() {
     };
   }, [lastValidLocation?.lat, lastValidLocation?.lng, simulateOffline, browserOnline]);
 
+  const recoverExpiredSession = useCallback(
+    async (expiredSession) => {
+      if (reauthInFlightRef.current || !expiredSession) return null;
+      reauthInFlightRef.current = true;
+      try {
+        let nextSession = null;
+        if (expiredSession.account?.isDemo !== false) {
+          nextSession = await reauthDemoSession(expiredSession, (path, opts) =>
+            apiRequest(path, { ...opts, simulateOffline })
+          );
+        } else {
+          const fbUser = getFirebaseAuth()?.currentUser;
+          if (fbUser) {
+            const idToken = await fbUser.getIdToken(true);
+            nextSession = await apiRequest('/api/auth/firebase', {
+              method: 'POST',
+              simulateOffline,
+              body: { idToken, role: expiredSession.account?.role || getSavedFirebaseRole() },
+            });
+          }
+        }
+
+        if (nextSession?.token) {
+          setSession(nextSession);
+          setStoredSession(nextSession);
+          const snap = await apiRequest('/api/snapshot', {
+            token: nextSession.token,
+            simulateOffline,
+          });
+          setSnapshot(snap);
+          saveCachedSnapshot(nextSession.account.id, snap);
+          return snap;
+        }
+      } catch {
+        // Fall through to clearing invalid session
+      } finally {
+        reauthInFlightRef.current = false;
+      }
+      setSession(null);
+      setStoredSession(null);
+      return null;
+    },
+    [simulateOffline]
+  );
+
+  // Restore Firebase real-account session across app close/reopen (browserLocalPersistence)
+  useEffect(() => {
+    const unsub = onFirebaseAuthChange(async (fbUser) => {
+      if (!fbUser || getStoredSession() || reauthInFlightRef.current) return;
+      reauthInFlightRef.current = true;
+      try {
+        const idToken = await fbUser.getIdToken();
+        const role = getSavedFirebaseRole();
+        const data = await apiRequest('/api/auth/firebase', {
+          method: 'POST',
+          simulateOffline,
+          body: { idToken, role },
+        });
+        setSession(data);
+        setStoredSession(data);
+        setOfflineQueue(getOfflineQueue(data.account.id));
+        const snap = await apiRequest('/api/snapshot', { token: data.token, simulateOffline });
+        setSnapshot(snap);
+        saveCachedSnapshot(data.account.id, snap);
+      } catch {
+        // Leave on sign-in if backend verification fails
+      } finally {
+        reauthInFlightRef.current = false;
+      }
+    });
+    return () => unsub();
+  }, [simulateOffline]);
+
   // Fetch snapshot via HTTP
   const refreshSnapshot = useCallback(async () => {
     if (!session?.token) return null;
@@ -142,12 +219,11 @@ export function useSafeguard() {
       return data;
     } catch (err) {
       if (err.status === 401) {
-        setSession(null);
-        setStoredSession(null);
+        return recoverExpiredSession(session);
       }
       return null;
     }
-  }, [session, simulateOffline, lastValidLocation]);
+  }, [session, simulateOffline, lastValidLocation, recoverExpiredSession]);
 
   // WebSocket with exponential backoff
   useEffect(() => {
@@ -190,9 +266,8 @@ export function useSafeguard() {
         if (cancelled) return;
         setWsConnected(false);
         if (evt.code === 4001) {
-          // Invalid token after server restart or reset -> clear session cleanly
-          setSession(null);
-          setStoredSession(null);
+          // Token unrecognised after server restart or reset -> re-authenticate saved session
+          recoverExpiredSession(session);
           return;
         }
         const delay = Math.min(10000, 800 * 2 ** reconnectAttemptRef.current);
@@ -427,14 +502,15 @@ export function useSafeguard() {
         simulateOffline,
         body: { name, role, tier },
       });
-      setSession(data);
-      setStoredSession(data);
+      const sessionData = { ...data, demoTier: tier || 'PRIMARY' };
+      setSession(sessionData);
+      setStoredSession(sessionData);
       setOfflineQueue(getOfflineQueue(data.account.id));
       setDuressHiddenIds([]);
       const snap = await apiRequest('/api/snapshot', { token: data.token, simulateOffline });
       setSnapshot(snap);
       saveCachedSnapshot(data.account.id, snap);
-      return data;
+      return sessionData;
     },
     [simulateOffline]
   );
@@ -442,6 +518,7 @@ export function useSafeguard() {
   const signInFirebase = useCallback(
     async (idToken, role = 'user') => {
       setError(null);
+      saveFirebaseRole(role);
       const data = await apiRequest('/api/auth/firebase', {
         method: 'POST',
         simulateOffline,
@@ -466,6 +543,7 @@ export function useSafeguard() {
     if (session?.token) {
       apiRequest('/api/auth/signout', { method: 'POST', token: session.token }).catch(() => {});
     }
+    saveFirebaseRole(null);
     await firebaseSignOut();
     setSession(null);
     setStoredSession(null);

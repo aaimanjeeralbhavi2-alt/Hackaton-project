@@ -1,22 +1,97 @@
 const SESSION_KEY = 'safeguard_session_v1';
+const FIREBASE_ROLE_KEY = 'safeguard_fb_role_v1';
+const PRESET_DEMO_IDS = new Set(['asha', 'ravi', 'meera', 'karan', 'priya', 'ambulance']);
 
-export function getStoredSession() {
+function defaultStores() {
+  return {
+    sessionStore: typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+    localStore: typeof localStorage !== 'undefined' ? localStorage : null,
+  };
+}
+
+/**
+ * Per-tab sessionStorage takes priority so different tabs can stay different demo users;
+ * falls back to localStorage so the demo session persists across app close/reopen.
+ */
+export function getStoredSession(stores = defaultStores()) {
+  const { sessionStore, localStore } = stores;
   try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const tabRaw = sessionStore?.getItem(SESSION_KEY);
+    if (tabRaw) return JSON.parse(tabRaw);
+  } catch {}
+  try {
+    const localRaw = localStore?.getItem(SESSION_KEY);
+    if (localRaw) return JSON.parse(localRaw);
+  } catch {}
+  return null;
+}
+
+export function setStoredSession(session, stores = defaultStores()) {
+  const { sessionStore, localStore } = stores;
+  try {
+    if (session) {
+      const serialized = JSON.stringify(session);
+      sessionStore?.setItem(SESSION_KEY, serialized);
+      // Persist demo sessions in localStorage; real accounts use Firebase browserLocalPersistence
+      if (session.account?.isDemo !== false) {
+        localStore?.setItem(SESSION_KEY, serialized);
+      }
+    } else {
+      sessionStore?.removeItem(SESSION_KEY);
+      localStore?.removeItem(SESSION_KEY);
+    }
+  } catch {}
+}
+
+export function getSavedFirebaseRole(localStore = typeof localStorage !== 'undefined' ? localStorage : null) {
+  try {
+    const r = localStore?.getItem(FIREBASE_ROLE_KEY);
+    return r === 'responder' ? 'responder' : 'user';
   } catch {
-    return null;
+    return 'user';
   }
 }
 
-export function setStoredSession(session) {
+export function saveFirebaseRole(role, localStore = typeof localStorage !== 'undefined' ? localStorage : null) {
   try {
-    if (session) {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    if (role) {
+      localStore?.setItem(FIREBASE_ROLE_KEY, role === 'responder' ? 'responder' : 'user');
     } else {
-      sessionStorage.removeItem(SESSION_KEY);
+      localStore?.removeItem(FIREBASE_ROLE_KEY);
     }
   } catch {}
+}
+
+/**
+ * Re-authenticates a saved demo session if the server no longer recognises its token.
+ */
+export async function reauthDemoSession(expiredSession, requestFn = apiRequest) {
+  const account = expiredSession?.account;
+  if (!account || account.isDemo === false) return null;
+
+  if (PRESET_DEMO_IDS.has(account.id)) {
+    return requestFn('/api/auth/signin', {
+      method: 'POST',
+      body: { accountId: account.id },
+    });
+  }
+
+  if (account.name) {
+    const data = await requestFn('/api/auth/demo', {
+      method: 'POST',
+      body: {
+        name: account.name,
+        role: account.role === 'responder' ? 'responder' : 'user',
+        tier: expiredSession.demoTier || account.tier || 'PRIMARY',
+      },
+    });
+    return {
+      ...data,
+      demoTier: expiredSession.demoTier || account.tier || 'PRIMARY',
+    };
+  }
+
+  return null;
 }
 
 export function getAccountStorageKey(accountId, key) {

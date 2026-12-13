@@ -1,11 +1,14 @@
 import { initializeApp, getApps } from 'firebase/app';
 import {
+  browserLocalPersistence,
   getAuth,
   GoogleAuthProvider,
   RecaptchaVerifier,
   createUserWithEmailAndPassword,
+  onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
+  setPersistence,
   signInWithEmailAndPassword,
   signInWithPhoneNumber,
   signInWithPopup,
@@ -28,17 +31,32 @@ export const isFirebaseConfigured = Boolean(
 );
 
 let cachedAuth = null;
+let persistencePromise = null;
 
 export function getFirebaseAuth() {
   if (!isFirebaseConfigured) return null;
   if (cachedAuth) return cachedAuth;
   const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
   cachedAuth = getAuth(app);
+  persistencePromise = setPersistence(cachedAuth, browserLocalPersistence).catch(() => {});
   return cachedAuth;
 }
 
-export async function firebaseGoogleSignIn() {
+export async function ensureFirebasePersistence() {
   const auth = getFirebaseAuth();
+  if (!auth) return null;
+  if (persistencePromise) await persistencePromise;
+  return auth;
+}
+
+export function onFirebaseAuthChange(callback) {
+  const auth = getFirebaseAuth();
+  if (!auth) return () => {};
+  return onAuthStateChanged(auth, callback);
+}
+
+export async function firebaseGoogleSignIn() {
+  const auth = await ensureFirebasePersistence();
   if (!auth) throw new Error('Firebase is not configured');
   const provider = new GoogleAuthProvider();
   const cred = await signInWithPopup(auth, provider);
@@ -46,7 +64,7 @@ export async function firebaseGoogleSignIn() {
 }
 
 export async function firebaseEmailSignUp(email, password) {
-  const auth = getFirebaseAuth();
+  const auth = await ensureFirebasePersistence();
   if (!auth) throw new Error('Firebase is not configured');
   const cred = await createUserWithEmailAndPassword(auth, email, password);
   await sendEmailVerification(cred.user).catch(() => {});
@@ -57,7 +75,7 @@ export async function firebaseEmailSignUp(email, password) {
 }
 
 export async function firebaseEmailSignIn(email, password) {
-  const auth = getFirebaseAuth();
+  const auth = await ensureFirebasePersistence();
   if (!auth) throw new Error('Firebase is not configured');
   const cred = await signInWithEmailAndPassword(auth, email, password);
   return {
@@ -190,7 +208,7 @@ export async function sendPhoneOtpWithDependencies({
 }
 
 export async function firebaseSendPhoneOtp(phoneNumber, recaptchaContainerId) {
-  const auth = getFirebaseAuth();
+  const auth = await ensureFirebasePersistence();
   return sendPhoneOtpWithDependencies({
     auth,
     phoneNumber,
