@@ -31,6 +31,7 @@ import { useQuickTriggers } from './hooks/useQuickTriggers';
 import { useAccidentDetection } from './hooks/useAccidentDetection';
 import { apiRequest, getOfflineQueue, saveOfflineQueue } from './lib/api';
 import { formatEta, formatTimeAgo } from './lib/telemetry';
+import { LANGUAGES, getStrings } from './lib/i18n';
 import SplashScreen from './components/SplashScreen';
 import LiveMap from './components/LiveMap';
 import ContactsView from './components/ContactsView';
@@ -72,6 +73,8 @@ export default function App() {
   });
   const [installPromptEvent, setInstallPromptEvent] = useState(null);
   const [toastMsg, setToastMsg] = useState('');
+  const [lang, setLang] = useState('en');
+  const t = getStrings(lang);
   const [tab, setTab] = useState('home');
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [fakeCallActive, setFakeCallActive] = useState(false);
@@ -447,6 +450,23 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
+            {!isResponder && (
+              <div className="flex items-center rounded-xl bg-slate-900 border border-slate-700 p-0.5">
+                {LANGUAGES.map((l) => (
+                  <button
+                    key={l.code}
+                    type="button"
+                    onClick={() => setLang(l.code)}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-semibold min-h-[32px] ${
+                      lang === l.code ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <span
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
                 sg.isOffline
@@ -575,20 +595,20 @@ export default function App() {
                 ) : (
                   <div className="space-y-6 max-w-sm w-full">
                     <div className="text-sm font-semibold uppercase tracking-widest text-red-400">
-                      {sg.countdown.options?.isTest ? 'TEST SOS COUNTDOWN' : 'EMERGENCY SOS COUNTDOWN'}
+                      {sg.countdown.options?.isTest ? t.testCountdown : t.emergencyCountdown}
                     </div>
                     <div className="w-36 h-36 mx-auto rounded-full bg-red-600/20 border-4 border-red-500 flex items-center justify-center text-6xl font-bold font-mono text-white shadow-[0_0_50px_rgba(239,68,68,0.45)]">
                       {sg.countdown.secondsLeft}
                     </div>
                     <p className="text-sm text-slate-300">
-                      Nothing has been sent yet. Tap Cancel to abort immediately.
+                      {t.nothingSentYet}
                     </p>
                     <button
                       type="button"
                       onClick={sg.cancelSosCountdown}
                       className="w-full py-5 rounded-2xl bg-slate-100 hover:bg-white text-slate-950 text-xl font-bold shadow-xl"
                     >
-                      CANCEL SOS
+                      {t.cancelSos}
                     </button>
                   </div>
                 )}
@@ -642,10 +662,10 @@ export default function App() {
                           <ShieldAlert className="w-6 h-6 text-red-400 animate-pulse" />
                           <div>
                             <h2 className="text-lg font-bold text-white">
-                              {activeAlert.isTest ? 'TEST SOS ACTIVE' : 'SOS ALERT ACTIVE'}
+                              {activeAlert.isTest ? t.testActive : t.sosActive}
                             </h2>
                             <div className="text-xs text-red-200">
-                              Status: <strong className="uppercase">{activeAlert.status}</strong>
+                              {t.statusLabel}: <strong className="uppercase">{activeAlert.status}</strong>
                               {activeAlert.escalatedAt && ' • ESCALATED TO SECONDARY'}
                             </div>
                           </div>
@@ -669,7 +689,7 @@ export default function App() {
 
                       {/* Responder statuses with distance & ETA estimate */}
                       <div className="space-y-2">
-                        <div className="text-xs font-semibold text-slate-200">Responder Status</div>
+                        <div className="text-xs font-semibold text-slate-200">{t.responderStatus}</div>
                         {activeAlert.responderStatuses?.length ? (
                           activeAlert.responderStatuses.map((r) => (
                             <div
@@ -704,7 +724,7 @@ export default function App() {
                             onClick={() => sg.stopSharing(activeAlert.id)}
                             className="py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold"
                           >
-                            Stop Sharing Location
+                            {t.stopSharing}
                           </button>
                         )}
                         <button
@@ -712,7 +732,7 @@ export default function App() {
                           onClick={() => setPinModalOpen(true)}
                           className="py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center justify-center gap-2"
                         >
-                          <CheckCircle2 className="w-4 h-4" /> I Am Safe
+                          <CheckCircle2 className="w-4 h-4" /> {t.imSafe}
                         </button>
                       </div>
 
@@ -769,8 +789,8 @@ export default function App() {
                       aria-label="Trigger Emergency SOS"
                       className="relative w-44 h-44 rounded-full bg-gradient-to-br from-red-500 via-rose-500 to-pink-600 hover:brightness-110 transition shadow-[0_0_50px_rgba(244,63,94,0.55)] border-4 border-rose-200/45 flex flex-col items-center justify-center text-white"
                     >
-                      <span className="text-4xl font-black tracking-wider font-display">SOS</span>
-                      <span className="text-xs font-medium text-rose-100 mt-1">Tap for 5s countdown</span>
+                      <span className="text-4xl font-black tracking-wider font-display">{t.sos}</span>
+                      <span className="text-xs font-medium text-rose-100 mt-1">{t.tapForCountdown}</span>
                     </motion.button>
                   </div>
 
