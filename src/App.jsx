@@ -42,6 +42,7 @@ import DemoControlPanel from './components/DemoControlPanel';
 import QuickCallBar from './components/QuickCallBar';
 import SensorDemoPanel from './components/SensorDemoPanel';
 import SignInScreen from './components/SignInScreen';
+import IncidentReplay from './components/IncidentReplay';
 import { ActionButton, SpringToggle } from './components/ActionButton';
 import {
   AlertStatusProgression,
@@ -992,7 +993,15 @@ export default function App() {
           )}
 
           {tab === 'history' && (
-            <div className="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
+            <div className="space-y-4">
+              {!isResponder && (
+                <IncidentReplay
+                  resolvedAlerts={(sg.snapshot?.alerts || []).filter(
+                    (a) => a.userId === account?.id && a.status === 'resolved'
+                  )}
+                />
+              )}
+              <div className="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
               <h2 className="text-lg font-semibold flex items-center gap-2">
                 <History className="w-5 h-5 text-blue-400" /> Activity History
               </h2>
@@ -1021,6 +1030,7 @@ export default function App() {
                   ))}
                 </div>
               )}
+              </div>
             </div>
           )}
 
