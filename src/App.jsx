@@ -43,6 +43,7 @@ import QuickCallBar from './components/QuickCallBar';
 import SensorDemoPanel from './components/SensorDemoPanel';
 import SignInScreen from './components/SignInScreen';
 import IncidentReplay from './components/IncidentReplay';
+import SirenToggle from './components/SirenToggle';
 import { ActionButton, SpringToggle } from './components/ActionButton';
 import {
   AlertStatusProgression,
@@ -736,6 +737,8 @@ export default function App() {
                           <CheckCircle2 className="w-4 h-4" /> {t.imSafe}
                         </button>
                       </div>
+
+                      <SirenToggle active={Boolean(activeAlert)} isSilent={isSilentActive} />
 
                       <QuickCallBar
                         contacts={myContacts}
