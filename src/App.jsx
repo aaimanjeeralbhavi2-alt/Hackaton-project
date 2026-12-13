@@ -49,6 +49,7 @@ import {
   GpsRadarSweep,
   SuccessTick,
   WhoCanSeePanel,
+  WhoSawMyLocationLog,
 } from './components/StatusAnimations';
 import { AreYouOkOverlay, BystanderOfflineScreen } from './components/AccidentOverlays';
 import {
@@ -735,6 +736,7 @@ export default function App() {
                       )}
 
                       <AlertTimeline events={activeAlert.events} />
+                      <WhoSawMyLocationLog log={activeAlert.locationAccessLog} />
                     </>
                   )}
                 </div>
