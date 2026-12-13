@@ -12,13 +12,15 @@ import {
   signOut,
 } from 'firebase/auth';
 
+const env = (typeof import.meta !== 'undefined' && import.meta.env) || {};
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
+  apiKey: env.VITE_FIREBASE_API_KEY || '',
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || '',
+  projectId: env.VITE_FIREBASE_PROJECT_ID || '',
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || '',
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+  appId: env.VITE_FIREBASE_APP_ID || '',
 };
 
 export const isFirebaseConfigured = Boolean(
@@ -70,12 +72,130 @@ export async function firebaseResetPassword(email) {
   await sendPasswordResetEmail(auth, email);
 }
 
+/**
+ * Formats an Indian or E.164 phone number to strict +91XXXXXXXXXX / E.164 format.
+ */
+export function normalizeIndianPhone(raw) {
+  const cleaned = String(raw || '').replace(/[\s()-]/g, '');
+  if (/^\d{10}$/.test(cleaned)) {
+    return `+91${cleaned}`;
+  }
+  if (/^0\d{10}$/.test(cleaned)) {
+    return `+91${cleaned.slice(1)}`;
+  }
+  if (/^91\d{10}$/.test(cleaned)) {
+    return `+${cleaned}`;
+  }
+  if (/^\+\d{10,15}$/.test(cleaned)) {
+    return cleaned;
+  }
+  throw new Error('Enter a valid 10-digit phone number (e.g. +919876543210).');
+}
+
+const recaptchaState = {
+  verifier: null,
+  containerId: null,
+  containerEl: null,
+  widgetId: null,
+};
+
+export function resetRecaptchaVerifierState({ clear = false } = {}) {
+  const v = recaptchaState.verifier;
+  if (!v) return;
+  try {
+    if (clear) {
+      if (typeof v.clear === 'function') v.clear();
+      recaptchaState.verifier = null;
+      recaptchaState.containerId = null;
+      recaptchaState.containerEl = null;
+      recaptchaState.widgetId = null;
+      return;
+    }
+    if (typeof v.reset === 'function') {
+      v.reset();
+    } else if (
+      recaptchaState.widgetId !== null &&
+      typeof globalThis !== 'undefined' &&
+      globalThis.grecaptcha?.reset
+    ) {
+      globalThis.grecaptcha.reset(recaptchaState.widgetId);
+    } else if (typeof v.clear === 'function') {
+      v.clear();
+      recaptchaState.verifier = null;
+      recaptchaState.containerId = null;
+      recaptchaState.containerEl = null;
+      recaptchaState.widgetId = null;
+    }
+  } catch {
+    recaptchaState.verifier = null;
+    recaptchaState.containerId = null;
+    recaptchaState.containerEl = null;
+    recaptchaState.widgetId = null;
+  }
+}
+
+export function getOrCreateRecaptchaVerifier(
+  auth,
+  containerId,
+  VerifierCtor = RecaptchaVerifier
+) {
+  const currentEl =
+    typeof document !== 'undefined' ? document.getElementById(containerId) : null;
+
+  // If the DOM element was unmounted/remounted (e.g. switching auth tabs), clear stale instance
+  if (
+    recaptchaState.verifier &&
+    (recaptchaState.containerId !== containerId ||
+      (recaptchaState.containerEl &&
+        currentEl &&
+        recaptchaState.containerEl !== currentEl) ||
+      (recaptchaState.containerEl && !recaptchaState.containerEl.isConnected))
+  ) {
+    resetRecaptchaVerifierState({ clear: true });
+  }
+
+  if (!recaptchaState.verifier) {
+    const verifier = new VerifierCtor(auth, containerId, { size: 'normal' });
+    recaptchaState.verifier = verifier;
+    recaptchaState.containerId = containerId;
+    recaptchaState.containerEl = currentEl;
+    if (typeof verifier.render === 'function') {
+      Promise.resolve(verifier.render())
+        .then((wid) => {
+          recaptchaState.widgetId = wid;
+        })
+        .catch(() => {});
+    }
+  }
+
+  return recaptchaState.verifier;
+}
+
+export async function sendPhoneOtpWithDependencies({
+  auth,
+  phoneNumber,
+  recaptchaContainerId,
+  VerifierCtor = RecaptchaVerifier,
+  signInFn = signInWithPhoneNumber,
+}) {
+  if (!auth) throw new Error('Firebase is not configured');
+  const formattedPhone = normalizeIndianPhone(phoneNumber);
+  const verifier = getOrCreateRecaptchaVerifier(auth, recaptchaContainerId, VerifierCtor);
+  try {
+    return await signInFn(auth, formattedPhone, verifier);
+  } catch (err) {
+    resetRecaptchaVerifierState({ clear: false });
+    throw err;
+  }
+}
+
 export async function firebaseSendPhoneOtp(phoneNumber, recaptchaContainerId) {
   const auth = getFirebaseAuth();
-  if (!auth) throw new Error('Firebase is not configured');
-  const verifier = new RecaptchaVerifier(auth, recaptchaContainerId, { size: 'normal' });
-  const confirmationResult = await signInWithPhoneNumber(auth, phoneNumber, verifier);
-  return confirmationResult;
+  return sendPhoneOtpWithDependencies({
+    auth,
+    phoneNumber,
+    recaptchaContainerId,
+  });
 }
 
 export async function firebaseSignOut() {

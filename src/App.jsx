@@ -939,6 +939,19 @@ export default function App() {
                       {quickTriggers.tripleTapCount}/3
                     </span>
                   </button>
+
+                  {quickTriggers.shakeCount > 0 && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="w-full py-2.5 px-4 rounded-2xl bg-amber-500/20 border border-amber-400/60 text-xs font-bold text-amber-200 flex items-center justify-between gap-2"
+                    >
+                      <span>Shake {quickTriggers.shakeCount} of 3</span>
+                      <span className="text-[11px] font-normal text-amber-100">
+                        Shake {3 - quickTriggers.shakeCount} more time{3 - quickTriggers.shakeCount === 1 ? '' : 's'} within 2s
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1244,7 +1257,7 @@ export default function App() {
                   <div>
                     <div className="text-sm font-semibold text-slate-200">Shake to Trigger SOS (Opt-in)</div>
                     <div className="text-xs text-slate-400">
-                      Starts the 5s SOS countdown when shaken while the app is open.
+                      Requires 3 separate strong shakes within 2 seconds. Works only while the app is open with the screen on.
                       {quickTriggers.motionPermission === 'denied' && ' (Motion permission denied)'}
                       {quickTriggers.motionPermission === 'unsupported' && ' (Motion sensor unavailable)'}
                     </div>
