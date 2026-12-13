@@ -18,6 +18,9 @@ export const TRANSLATIONS = {
     stopSharing: 'Stop Sharing Location',
     imSafe: 'I Am Safe',
     responderStatus: 'Responder Status',
+    themeLabel: 'Theme',
+    themeDark: 'Dark',
+    themeLight: 'Light',
   },
   kn: {
     sos: 'SOS',
@@ -32,6 +35,9 @@ export const TRANSLATIONS = {
     stopSharing: 'ಸ್ಥಳ ಹಂಚಿಕೆ ನಿಲ್ಲಿಸಿ',
     imSafe: 'ನಾನು ಸುರಕ್ಷಿತವಾಗಿದ್ದೇನೆ',
     responderStatus: 'ಪ್ರತಿಕ್ರಿಯಿಸುವವರ ಸ್ಥಿತಿ',
+    themeLabel: 'ಥೀಮ್',
+    themeDark: 'ಡಾರ್ಕ್',
+    themeLight: 'ಲೈಟ್',
   },
   hi: {
     sos: 'SOS',
@@ -46,6 +52,9 @@ export const TRANSLATIONS = {
     stopSharing: 'लोकेशन साझा करना बंद करें',
     imSafe: 'मैं सुरक्षित हूँ',
     responderStatus: 'मददगार की स्थिति',
+    themeLabel: 'थीम',
+    themeDark: 'डार्क',
+    themeLight: 'लाइट',
   },
 };
 

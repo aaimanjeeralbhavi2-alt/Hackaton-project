@@ -15,6 +15,7 @@ import {
   Lock,
   LogOut,
   MapPin,
+  Moon,
   PhoneCall,
   Radio,
   Settings,
@@ -22,6 +23,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
+  Sun,
   Users,
   Wifi,
   WifiOff,
@@ -32,6 +34,7 @@ import { useAccidentDetection } from './hooks/useAccidentDetection';
 import { apiRequest, getOfflineQueue, saveOfflineQueue } from './lib/api';
 import { formatEta, formatTimeAgo } from './lib/telemetry';
 import { LANGUAGES, getStrings } from './lib/i18n';
+import { applyTheme, getSavedTheme, saveTheme } from './lib/theme';
 import SplashScreen from './components/SplashScreen';
 import LiveMap from './components/LiveMap';
 import ContactsView from './components/ContactsView';
@@ -87,6 +90,12 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState('');
   const [lang, setLang] = useState('en');
   const t = getStrings(lang);
+  const [theme, setTheme] = useState(() => applyTheme(getSavedTheme()));
+  const handleSelectTheme = (next) => {
+    const valid = applyTheme(next);
+    setTheme(valid);
+    saveTheme(valid);
+  };
   const [tab, setTab] = useState('home');
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [fakeCallActive, setFakeCallActive] = useState(false);
@@ -1149,6 +1158,45 @@ export default function App() {
 
           {!isResponder && tab === 'settings' && (
             <div className="space-y-4">
+              <div className="glass-card rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  {theme === 'light' ? (
+                    <Sun className="w-5 h-5 text-amber-500 shrink-0" />
+                  ) : (
+                    <Moon className="w-5 h-5 text-blue-400 shrink-0" />
+                  )}
+                  <h2 className="text-base font-semibold">{t.themeLabel}</h2>
+                </div>
+                <div
+                  role="group"
+                  aria-label={t.themeLabel}
+                  className="flex items-center rounded-xl bg-slate-900 border border-slate-700 p-1 gap-1"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTheme('dark')}
+                    aria-pressed={theme === 'dark'}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold min-h-[36px] flex items-center gap-1.5 transition ${
+                      theme === 'dark' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Moon className="w-3.5 h-3.5" />
+                    {t.themeDark}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTheme('light')}
+                    aria-pressed={theme === 'light'}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold min-h-[36px] flex items-center gap-1.5 transition ${
+                      theme === 'light' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Sun className="w-3.5 h-3.5" />
+                    {t.themeLight}
+                  </button>
+                </div>
+              </div>
+
               <form onSubmit={savePins} className="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
                 <h2 className="text-lg font-semibold flex items-center gap-2">
                   <Lock className="w-5 h-5 text-blue-400" /> Safety PIN &amp; Duress PIN

@@ -2,13 +2,48 @@
 @import "leaflet/dist/leaflet.css";
 
 @layer base {
-  :root {
+  :root,
+  [data-theme="dark"] {
     color-scheme: dark;
+    --bg-app: #070B19;
+    --bg-surface: rgba(15, 23, 42, 0.78);
+    --bg-surface-solid: #0F172A;
+    --bg-surface-muted: rgba(15, 23, 42, 0.72);
+    --bg-surface-elevated: rgba(30, 41, 59, 0.85);
+    --bg-input: #020617;
+    --bg-header: rgba(7, 11, 25, 0.9);
+    --bg-nav: rgba(2, 6, 23, 0.95);
+    --bg-danger-card: rgba(69, 10, 10, 0.55);
+    --bg-map: #0B1120;
+    --border-subtle: rgba(148, 163, 184, 0.16);
+    --border-strong: #334155;
+    --text-primary: #F1F5F9;
+    --text-secondary: #CBD5E1;
+    --text-muted: #94A3B8;
+  }
+
+  [data-theme="light"] {
+    color-scheme: light;
+    --bg-app: #F8FAFC;
+    --bg-surface: rgba(255, 255, 255, 0.96);
+    --bg-surface-solid: #FFFFFF;
+    --bg-surface-muted: #F1F5F9;
+    --bg-surface-elevated: #E2E8F0;
+    --bg-input: #FFFFFF;
+    --bg-header: rgba(255, 255, 255, 0.94);
+    --bg-nav: rgba(255, 255, 255, 0.96);
+    --bg-danger-card: #FEF2F2;
+    --bg-map: #E2E8F0;
+    --border-subtle: rgba(15, 23, 42, 0.12);
+    --border-strong: #CBD5E1;
+    --text-primary: #0F172A;
+    --text-secondary: #334155;
+    --text-muted: #475569;
   }
 
   body {
-    background-color: #070B19;
-    color: #F1F5F9;
+    background-color: var(--bg-app);
+    color: var(--text-primary);
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     overflow-x: hidden;
   }
@@ -23,22 +58,161 @@
 }
 
 .glass-card {
-  background: rgba(15, 23, 42, 0.78);
+  background: var(--bg-surface);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  border: 1px solid var(--border-subtle);
 }
 
 .glass-card-danger {
-  background: rgba(69, 10, 10, 0.55);
+  background: var(--bg-danger-card);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(239, 68, 68, 0.45);
 }
 
 .leaflet-container {
-  background: #0B1120;
+  background: var(--bg-map);
   font-family: inherit;
+}
+
+/* Light theme surface, text, form, and navigation adaptations */
+[data-theme="light"] .bg-\[\#070B19\],
+[data-theme="light"] .bg-\[\#070B19\]\/95,
+[data-theme="light"] .bg-\[\#070B19\]\/92 {
+  background-color: var(--bg-app) !important;
+  color: var(--text-primary);
+}
+
+[data-theme="light"] .bg-\[\#070B19\]\/90 {
+  background-color: var(--bg-header) !important;
+}
+
+[data-theme="light"] .bg-slate-950,
+[data-theme="light"] .bg-slate-950\/95,
+[data-theme="light"] .bg-slate-950\/90,
+[data-theme="light"] .bg-slate-950\/70,
+[data-theme="light"] .bg-slate-950\/60 {
+  background-color: var(--bg-input) !important;
+}
+
+[data-theme="light"] nav.bg-slate-950\/95 {
+  background-color: var(--bg-nav) !important;
+}
+
+[data-theme="light"] aside.bg-slate-950\/70 {
+  background-color: var(--bg-surface-solid) !important;
+}
+
+[data-theme="light"] .bg-slate-900,
+[data-theme="light"] .bg-slate-900\/95,
+[data-theme="light"] .bg-slate-900\/90,
+[data-theme="light"] .bg-slate-900\/80,
+[data-theme="light"] .bg-slate-900\/70,
+[data-theme="light"] .bg-slate-900\/65,
+[data-theme="light"] .bg-slate-900\/60 {
+  background-color: var(--bg-surface-muted) !important;
+}
+
+[data-theme="light"] .bg-slate-800,
+[data-theme="light"] .bg-slate-800\/90,
+[data-theme="light"] .bg-slate-800\/80 {
+  background-color: var(--bg-surface-elevated) !important;
+}
+
+[data-theme="light"] .border-slate-800,
+[data-theme="light"] .border-slate-800\/80,
+[data-theme="light"] .border-slate-700,
+[data-theme="light"] .border-slate-700\/70,
+[data-theme="light"] .border-slate-700\/60 {
+  border-color: var(--border-strong) !important;
+}
+
+[data-theme="light"] .text-white,
+[data-theme="light"] .text-slate-100,
+[data-theme="light"] .text-slate-200 {
+  color: var(--text-primary) !important;
+}
+
+[data-theme="light"] .text-slate-300,
+[data-theme="light"] .text-slate-400,
+[data-theme="light"] .text-slate-500 {
+  color: var(--text-muted) !important;
+}
+
+/* Preserve crisp white text on solid/gradient colored emergency & action buttons */
+[data-theme="light"] .bg-red-600,
+[data-theme="light"] .bg-emerald-600,
+[data-theme="light"] .bg-emerald-500,
+[data-theme="light"] .bg-blue-600,
+[data-theme="light"] .bg-amber-600,
+[data-theme="light"] .from-red-500.to-pink-600,
+[data-theme="light"] .from-red-600.to-rose-600,
+[data-theme="light"] .from-blue-600.to-cyan-500,
+[data-theme="light"] .from-emerald-600.to-teal-500,
+[data-theme="light"] .from-indigo-600.to-violet-600,
+[data-theme="light"] .from-amber-500.to-orange-500 {
+  color: #FFFFFF !important;
+}
+
+[data-theme="light"] .bg-red-600 *,
+[data-theme="light"] .bg-emerald-600 *,
+[data-theme="light"] .bg-blue-600 *,
+[data-theme="light"] .from-red-500.to-pink-600 *,
+[data-theme="light"] .from-red-600.to-rose-600 *,
+[data-theme="light"] .from-blue-600.to-cyan-500 *,
+[data-theme="light"] .from-emerald-600.to-teal-500 *,
+[data-theme="light"] .from-indigo-600.to-violet-600 *,
+[data-theme="light"] .from-amber-500.to-orange-500 * {
+  color: #FFFFFF !important;
+}
+
+/* Keep tinted light-mode badges & alerts high-contrast */
+[data-theme="light"] .text-amber-200,
+[data-theme="light"] .text-amber-300,
+[data-theme="light"] .text-amber-100 {
+  color: #92400E !important;
+}
+
+[data-theme="light"] .text-blue-200,
+[data-theme="light"] .text-blue-300,
+[data-theme="light"] .text-blue-400 {
+  color: #1D4ED8 !important;
+}
+
+[data-theme="light"] .text-emerald-200,
+[data-theme="light"] .text-emerald-300,
+[data-theme="light"] .text-emerald-400 {
+  color: #047857 !important;
+}
+
+[data-theme="light"] .text-red-100,
+[data-theme="light"] .text-red-200,
+[data-theme="light"] .text-red-300 {
+  color: #B91C1C !important;
+}
+
+[data-theme="light"] .text-cyan-200,
+[data-theme="light"] .text-cyan-300 {
+  color: #0E7490 !important;
+}
+
+/* Keep full-screen dark emergency overlays readable in light mode */
+[data-theme="light"] .bg-red-950\/95,
+[data-theme="light"] .bg-red-950\/95 * {
+  color: #FFFFFF !important;
+}
+
+[data-theme="light"] .bg-red-950\/95 {
+  background-color: rgba(69, 10, 10, 0.96) !important;
+}
+
+[data-theme="light"] input,
+[data-theme="light"] select,
+[data-theme="light"] textarea {
+  background-color: var(--bg-input) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-strong) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
