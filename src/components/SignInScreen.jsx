@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { motion } from 'motion/react';
-import { Download, KeyRound, Mail, Phone, ShieldCheck, UserPlus, Users } from 'lucide-react';
-import LiveSiteQrCard from './LiveSiteQrCard';
+import { motion, useReducedMotion } from 'motion/react';
+import { KeyRound, Mail, Phone, ShieldCheck, User, UserPlus } from 'lucide-react';
 import {
   firebaseEmailSignIn,
   firebaseEmailSignUp,
@@ -12,15 +11,17 @@ import {
 } from '../lib/firebase';
 
 export default function SignInScreen({
-  accounts = [],
   loading,
   error,
+  skipAnimations = false,
   onClearError,
   onSignInPreset,
   onSignInCustomDemo,
   onSignInFirebase,
-  onInstallApp,
 }) {
+  const prefersReduced = useReducedMotion();
+  const animateIntro = !skipAnimations && !prefersReduced;
+
   const [section, setSection] = useState('demo'); // 'demo' | 'real'
 
   // Section A: Custom Demo Account state
@@ -149,32 +150,73 @@ export default function SignInScreen({
 
   const displayError = localError || error;
 
+  const particles = Array.from({ length: 8 }, (_, i) => {
+    const angle = (i / 8) * Math.PI * 2;
+    return { id: i, x: Math.cos(angle) * 34, y: Math.sin(angle) * 34 };
+  });
+
   return (
-    <div className="min-h-screen bg-[#070B19] text-slate-100 flex flex-col items-center justify-center p-4 overflow-x-hidden">
-      <div className="w-full max-w-md glass-card rounded-3xl p-5 sm:p-6 space-y-5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <img src="/icon.svg" alt="SAFE YOU logo" className="w-12 h-12 rounded-2xl border border-blue-400/40" />
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">
-                SAFE <span className="text-blue-400">YOU</span>
-              </h1>
-              <p className="text-xs text-slate-400">Emergency Coordination PWA</p>
-            </div>
+    <div className="relative min-h-screen bg-[#070B19] text-slate-100 flex flex-col items-center justify-center p-4 overflow-x-hidden">
+      <motion.div
+        initial={animateIntro ? { opacity: 0, y: 18 } : false}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, ease: 'easeOut' }}
+        className="w-full max-w-md glass-card rounded-3xl p-5 sm:p-6 space-y-5"
+      >
+        {/* Header with soft glowing particles, self-drawing shield logo, and app name reveal */}
+        <div className="flex items-center gap-3.5">
+          <div className="relative w-12 h-12 rounded-2xl bg-slate-900/90 border border-blue-400/40 flex items-center justify-center shrink-0 overflow-visible">
+            {animateIntro &&
+              particles.map((p) => (
+                <motion.span
+                  key={p.id}
+                  initial={{ x: p.x, y: p.y, opacity: 0.85, scale: 0.6 }}
+                  animate={{ x: 0, y: 0, opacity: 0, scale: 0.2 }}
+                  transition={{ duration: 0.7, ease: 'easeOut' }}
+                  className="pointer-events-none absolute w-1.5 h-1.5 rounded-full bg-blue-400 shadow-[0_0_8px_#3B82F6]"
+                />
+              ))}
+            <svg viewBox="0 0 128 128" className="w-9 h-9" fill="none" aria-hidden="true">
+              <motion.path
+                d="M64 16L24 32V60C24 86.5 41.1 110.8 64 118C86.9 110.8 104 86.5 104 60V32L64 16Z"
+                fill="#0F172A"
+                stroke="#3B82F6"
+                strokeWidth="6"
+                strokeLinejoin="round"
+                initial={animateIntro ? { pathLength: 0, opacity: 0.4 } : false}
+                animate={{ pathLength: 1, opacity: 1 }}
+                transition={{ duration: 0.75, ease: 'easeInOut' }}
+              />
+              <motion.path
+                d="M64 36C53.5 36 45 44.5 45 55C45 69.2 64 90 64 90C64 90 83 69.2 83 55C83 44.5 74.5 36 64 36Z"
+                fill="#EF4444"
+                initial={animateIntro ? { scale: 0, opacity: 0 } : false}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ delay: animateIntro ? 0.5 : 0, duration: 0.35, type: 'spring' }}
+              />
+              <circle cx="64" cy="55" r="7" fill="#FFFFFF" />
+            </svg>
           </div>
-          <button
-            type="button"
-            onClick={onInstallApp}
-            className="px-3 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/35 border border-blue-500/40 text-blue-300 text-xs font-semibold flex items-center gap-1.5 min-h-[40px]"
+
+          <motion.div
+            initial={animateIntro ? { opacity: 0, x: -8 } : false}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: animateIntro ? 0.65 : 0, duration: 0.4 }}
           >
-            <Download className="w-3.5 h-3.5" /> Install
-          </button>
+            <h1 className="text-2xl font-bold tracking-tight font-display">
+              SAFE <span className="text-blue-400">YOU</span>
+            </h1>
+            <p className="text-xs text-slate-400">Emergency Coordination PWA</p>
+          </motion.div>
         </div>
 
-        <LiveSiteQrCard />
-
         {/* Two fully separate sections: DEMO ACCOUNT vs REAL ACCOUNT */}
-        <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-900 border border-slate-800">
+        <motion.div
+          initial={animateIntro ? { opacity: 0, y: 14 } : false}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: animateIntro ? 0.85 : 0, duration: 0.35 }}
+          className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-900 border border-slate-800"
+        >
           <button
             type="button"
             onClick={() => switchSection('demo')}
@@ -197,7 +239,7 @@ export default function SignInScreen({
           >
             B) Real Account
           </button>
-        </div>
+        </motion.div>
 
         {displayError && (
           <div role="alert" className="p-3 rounded-xl bg-red-500/20 border border-red-500/40 text-xs text-red-200">
@@ -212,56 +254,56 @@ export default function SignInScreen({
 
         {section === 'demo' ? (
           <div className="space-y-4">
-            <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/35 text-xs text-amber-200 font-medium">
+            <motion.div
+              initial={animateIntro ? { opacity: 0, y: 14 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: animateIntro ? 1.0 : 0, duration: 0.35 }}
+              className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/35 text-xs text-amber-200 font-medium"
+            >
               <strong>Shared demo: use fake details.</strong> Demo accounts are isolated from Real accounts and auto-linked to demo responders.
-            </div>
+            </motion.div>
 
-            {/* Quick Demo Buttons (Asha, Ravi, Meera, Karan, Priya, Ambulance) */}
-            <div className="space-y-2">
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5" /> Quick Demo Accounts
-              </div>
+            {/* Only ONE quick demo button: Asha (User) */}
+            <motion.div
+              initial={animateIntro ? { opacity: 0, y: 14 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: animateIntro ? 1.15 : 0, duration: 0.35 }}
+            >
               {loading ? (
-                <div className="space-y-2">
-                  {[1, 2, 3].map((n) => (
-                    <div key={n} className="h-14 rounded-2xl bg-slate-800/60 animate-pulse" />
-                  ))}
-                </div>
+                <div className="h-14 rounded-2xl bg-slate-800/60 animate-pulse" />
               ) : (
-                <div className="grid grid-cols-1 gap-2">
-                  {accounts.map((acc) => (
-                    <motion.button
-                      key={acc.id}
-                      whileTap={{ scale: 0.98 }}
-                      type="button"
-                      onClick={() => onSignInPreset(acc.id)}
-                      className="w-full p-3 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 flex items-center justify-between transition text-left"
-                    >
-                      <div>
-                        <div className="font-semibold text-sm text-white">{acc.name}</div>
-                        <div className="text-[11px] text-slate-400">{acc.phone}</div>
-                      </div>
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase ${
-                          acc.role === 'ambulance'
-                            ? 'bg-red-500/20 text-red-300 border border-red-500/40'
-                            : acc.role === 'responder'
-                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                              : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
-                        }`}
-                      >
-                        {acc.role}
-                      </span>
-                    </motion.button>
-                  ))}
-                </div>
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  type="button"
+                  onClick={() => onSignInPreset('asha')}
+                  className="w-full p-3.5 rounded-2xl bg-gradient-to-r from-blue-600/25 to-cyan-500/20 hover:from-blue-600/35 hover:to-cyan-500/30 border border-blue-400/45 flex items-center justify-between transition text-left"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-blue-500/25 flex items-center justify-center">
+                      <User className="w-4 h-4 text-blue-300" />
+                    </div>
+                    <div>
+                      <div className="font-semibold text-sm text-white">Asha (User)</div>
+                      <div className="text-[11px] text-slate-300">One-tap quick demo sign-in</div>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase bg-blue-500/25 text-blue-200 border border-blue-400/40">
+                    Quick Demo
+                  </span>
+                </motion.button>
               )}
-            </div>
+            </motion.div>
 
-            {/* Custom Demo Sign-In (any name, User or Responder Primary/Secondary, no password) */}
-            <form onSubmit={handleCustomDemoSubmit} className="p-3.5 rounded-2xl bg-slate-900/65 border border-slate-700/70 space-y-3">
+            {/* Type any name demo option with User, Primary Responder and Secondary Responder */}
+            <motion.form
+              initial={animateIntro ? { opacity: 0, y: 14 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: animateIntro ? 1.3 : 0, duration: 0.35 }}
+              onSubmit={handleCustomDemoSubmit}
+              className="p-3.5 rounded-2xl bg-slate-900/65 border border-slate-700/70 space-y-3"
+            >
               <div className="text-xs font-semibold text-blue-300 flex items-center gap-1.5">
-                <UserPlus className="w-3.5 h-3.5" /> Custom Demo Sign-In (No Password)
+                <UserPlus className="w-3.5 h-3.5" /> Type Any Name (Demo)
               </div>
               <input
                 type="text"
@@ -270,40 +312,33 @@ export default function SignInScreen({
                 placeholder="Enter any fake name..."
                 className="w-full min-h-[48px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
               />
-              <div className="grid grid-cols-2 gap-2">
-                {['user', 'responder'].map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setDemoRole(r)}
-                    className={`min-h-[44px] rounded-xl text-xs font-semibold capitalize border ${
-                      demoRole === r
-                        ? 'bg-blue-600 border-blue-400 text-white'
-                        : 'bg-slate-950 border-slate-700 text-slate-300'
-                    }`}
-                  >
-                    {r}
-                  </button>
-                ))}
-              </div>
-              {demoRole === 'responder' && (
-                <div className="grid grid-cols-2 gap-2">
-                  {['PRIMARY', 'SECONDARY'].map((t) => (
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: 'user', label: 'User', role: 'user', tier: 'PRIMARY' },
+                  { id: 'resp-p', label: 'Primary Responder', role: 'responder', tier: 'PRIMARY' },
+                  { id: 'resp-s', label: 'Secondary Responder', role: 'responder', tier: 'SECONDARY' },
+                ].map((opt) => {
+                  const selected =
+                    demoRole === opt.role && (opt.role === 'user' || demoTier === opt.tier);
+                  return (
                     <button
-                      key={t}
+                      key={opt.id}
                       type="button"
-                      onClick={() => setDemoTier(t)}
-                      className={`min-h-[40px] rounded-xl text-xs font-semibold border ${
-                        demoTier === t
-                          ? 'bg-purple-600 border-purple-400 text-white'
+                      onClick={() => {
+                        setDemoRole(opt.role);
+                        setDemoTier(opt.tier);
+                      }}
+                      className={`min-h-[44px] px-2 py-1.5 rounded-xl text-[11px] font-semibold border leading-tight transition ${
+                        selected
+                          ? 'bg-blue-600 border-blue-400 text-white'
                           : 'bg-slate-950 border-slate-700 text-slate-300'
                       }`}
                     >
-                      {t}
+                      {opt.label}
                     </button>
-                  ))}
-                </div>
-              )}
+                  );
+                })}
+              </div>
               <button
                 type="submit"
                 disabled={demoBusy}
@@ -311,7 +346,7 @@ export default function SignInScreen({
               >
                 {demoBusy ? 'Starting Demo...' : 'Enter Shared Demo'}
               </button>
-            </form>
+            </motion.form>
           </div>
         ) : (
           <div className="space-y-4">
@@ -482,7 +517,7 @@ export default function SignInScreen({
             )}
           </div>
         )}
-      </div>
+      </motion.div>
     </div>
   );
 }

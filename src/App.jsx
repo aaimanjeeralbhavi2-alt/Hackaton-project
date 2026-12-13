@@ -64,10 +64,20 @@ import {
 
 export default function App() {
   const sg = useSafeguard();
+  const isSosShortcut = useMemo(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('action') === 'sos';
+    } catch {
+      return false;
+    }
+  }, []);
+  const [signInOutro, setSignInOutro] = useState(false);
+  const outroTimerRef = useRef(null);
+
   const [showSplash, setShowSplash] = useState(() => {
     try {
-      const isSosShortcut = new URLSearchParams(window.location.search).get('action') === 'sos';
-      if (isSosShortcut) return false;
+      const sos = new URLSearchParams(window.location.search).get('action') === 'sos';
+      if (sos) return false;
       return !sessionStorage.getItem('safeguard_intro_seen_v1');
     } catch {
       return false;
@@ -245,7 +255,41 @@ export default function App() {
     if (showSplash && hasOpenAlert) {
       setShowSplash(false);
     }
-  }, [showSplash, sg.myActiveAlert, accidentState, sg.snapshot?.alerts]);
+    if (signInOutro && hasOpenAlert) {
+      setSignInOutro(false);
+    }
+  }, [showSplash, signInOutro, sg.myActiveAlert, accidentState, sg.snapshot?.alerts]);
+
+  const triggerSignInOutro = useCallback(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (isSosShortcut || prefersReduced) return;
+    if (outroTimerRef.current) clearTimeout(outroTimerRef.current);
+    setSignInOutro(true);
+    outroTimerRef.current = setTimeout(() => {
+      setSignInOutro(false);
+      outroTimerRef.current = null;
+    }, 780);
+  }, [isSosShortcut]);
+
+  const handleSignInPreset = async (id) => {
+    const res = await sg.signIn(id);
+    if (res) triggerSignInOutro();
+    return res;
+  };
+
+  const handleSignInCustomDemo = async (payload) => {
+    const res = await sg.signInCustomDemo(payload);
+    if (res) triggerSignInOutro();
+    return res;
+  };
+
+  const handleSignInFirebase = async (idToken, role) => {
+    const res = await sg.signInFirebase(idToken, role);
+    if (res) triggerSignInOutro();
+    return res;
+  };
 
   const quickTriggers = useQuickTriggers({
     enabledForUser: Boolean(account && !isResponder && !sg.myActiveAlert),
@@ -341,14 +385,13 @@ export default function App() {
       <>
         {showSplash && <SplashScreen onDone={finishSplash} />}
         <SignInScreen
-          accounts={sg.accounts}
           loading={sg.loading}
           error={sg.error}
+          skipAnimations={isSosShortcut || Boolean(sg.myActiveAlert)}
           onClearError={() => sg.setError(null)}
-          onSignInPreset={sg.signIn}
-          onSignInCustomDemo={sg.signInCustomDemo}
-          onSignInFirebase={sg.signInFirebase}
-          onInstallApp={handleInstallApp}
+          onSignInPreset={handleSignInPreset}
+          onSignInCustomDemo={handleSignInCustomDemo}
+          onSignInFirebase={handleSignInFirebase}
         />
       </>
     );
@@ -378,6 +421,60 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#070B19] text-slate-100 flex flex-col md:flex-row">
       {showSplash && <SplashScreen onDone={finishSplash} />}
+      <AnimatePresence>
+        {signInOutro && (
+          <motion.div
+            key="signin-outro"
+            aria-hidden="true"
+            initial={{ opacity: 1, scale: 1 }}
+            animate={{ opacity: [1, 1, 0], scale: [1, 1.02, 1.28] }}
+            transition={{ duration: 0.78, times: [0, 0.65, 1], ease: [0.22, 1, 0.36, 1] }}
+            className="fixed inset-0 z-50 pointer-events-none flex items-center justify-center bg-[#070B19]/92 backdrop-blur-sm overflow-hidden"
+          >
+            {/* Card shrinking into the shield */}
+            <motion.div
+              initial={{ scale: 1, opacity: 0.95 }}
+              animate={{ scale: 0.2, opacity: 0 }}
+              transition={{ duration: 0.26, ease: [0.4, 0, 0.2, 1] }}
+              className="absolute w-72 h-44 rounded-3xl border border-slate-700/70 bg-slate-900/95 shadow-2xl"
+            />
+            {/* Shield + blue light sweep */}
+            <motion.div
+              initial={{ scale: 0.65, opacity: 0 }}
+              animate={{ scale: [0.65, 1.06, 1], opacity: [0, 1, 1] }}
+              transition={{ duration: 0.42, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+              className="relative w-24 h-24 rounded-3xl bg-slate-900/90 border border-blue-400/40 flex items-center justify-center shadow-2xl shadow-blue-500/30 overflow-hidden"
+            >
+              <svg viewBox="0 0 64 64" className="w-16 h-16" fill="none">
+                <defs>
+                  <linearGradient id="outro-shield" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#3B82F6" />
+                    <stop offset="100%" stopColor="#1D4ED8" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M32 4L8 14v16c0 15.2 10.2 28.4 24 32 13.8-3.6 24-16.8 24-32V14L32 4z"
+                  fill="url(#outro-shield)"
+                />
+                <path
+                  d="M32 17c-5.5 0-10 4.4-10 9.9 0 7.4 10 18.1 10 18.1s10-10.7 10-18.1C42 21.4 37.5 17 32 17z"
+                  fill="#EF4444"
+                  stroke="#FFFFFF"
+                  strokeWidth="2"
+                />
+                <circle cx="32" cy="27" r="3.5" fill="#FFFFFF" />
+              </svg>
+              {/* Blue light sweep */}
+              <motion.div
+                initial={{ x: '-130%' }}
+                animate={{ x: '150%' }}
+                transition={{ duration: 0.36, delay: 0.24, ease: 'easeInOut' }}
+                className="absolute inset-y-0 w-10 bg-gradient-to-r from-transparent via-sky-300/75 to-transparent -skew-x-12"
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Toast feedback */}
       <AnimatePresence>
